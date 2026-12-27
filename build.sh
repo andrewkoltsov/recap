@@ -1,0 +1,59 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export MACOSX_DEPLOYMENT_TARGET=15.0
+test "$(uname -m)" = arm64
+# A stable identity keeps macOS permissions across builds. RECAP_ADHOC=1 is for
+# throwaway builds only: macOS treats each of those as a new app.
+if [[ "${RECAP_ADHOC:-}" = 1 ]]; then identity=-; else identity=$(./signing.sh id); fi
+# Keep local account names out of panic sites and embedded C++ source paths.
+export RUSTFLAGS="--remap-path-prefix=$HOME=/builder"
+export CFLAGS="-ffile-prefix-map=$HOME=/builder"
+export CXXFLAGS="$CFLAGS"
+targetDir="${CARGO_TARGET_DIR:-target}"
+mkdir -p "$targetDir"
+targetDir=$(cd "$targetDir" && pwd)
+cargo rustc --release --locked -- -C "link-arg=-Wl,-map,$targetDir/recap-worker.map"
+cargo test --release --locked
+out=build
+if [[ $# -gt 0 ]]; then out=$1; fi
+mkdir -p "$out"
+stage=$(mktemp -d "${TMPDIR:-/tmp}/recap-build.XXXXXXXX")
+app="$stage/Recap.app"
+bin="$app/Contents/MacOS"
+res="$app/Contents/Resources"
+mkdir -p "$bin" "$res"
+swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O Language.swift LanguageSmoke.swift Indicator.swift Audio.swift Models.swift ModelMenu.swift Library.swift Bridge.swift Analysis.swift App.swift RecordingControl.swift StatusIcon.swift MainMenu.swift main.swift -o "$bin/Recap"
+cp "${CARGO_TARGET_DIR:-target}/release/recap-core" "$bin/recap-core"
+cp Info.plist "$app/Contents/"
+# Cargo.toml is the only place with the version. 0.4.0 becomes build 400.
+version=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1)
+IFS=. read -r major minor patch <<<"$version"
+plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+plutil -insert CFBundleVersion -string "$((major * 10000 + minor * 100 + patch))" "$app/Contents/Info.plist"
+for lang in en ru; do
+  plutil -lint "$lang.lproj/InfoPlist.strings"
+  mkdir -p "$res/$lang.lproj"
+  cp "$lang.lproj/InfoPlist.strings" "$res/$lang.lproj/"
+done
+cp LICENSE Notices.txt "$res/"
+cp -RX licenses "$res/licenses"
+cp Recap.icns "$res/"
+plutil -lint "$app/Contents/Info.plist"
+# The hardened runtime keeps other programs from loading code into Recap and using its
+# microphone and screen recording permissions.
+codesign --force --sign "$identity" --timestamp=none --options runtime --identifier local.recap.worker "$bin/recap-core"
+codesign --force --sign "$identity" --timestamp=none --options runtime --entitlements Recap.entitlements "$app"
+for signed in "$bin/recap-core" "$app"; do
+  codesign -d --verbose "$signed" 2>&1 | grep -E 'flags=.*runtime'
+done
+if [[ $identity != - ]]; then
+  # The requirement macOS stores with a permission must not pin this build's hash.
+  codesign -d -r- "$app" 2>/dev/null | grep -i "certificate leaf = H\"$identity\""
+fi
+codesign --verify --deep --strict --verbose=2 "$app"
+otool -L "$bin/Recap" "$bin/recap-core"
+ditto --noextattr --norsrc "$app" "$out/Recap.app"
+codesign --verify --deep --verbose=2 "$out/Recap.app"
+ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/Recap-app.zip"
+echo "Recap.app and Recap-app.zip in $out"

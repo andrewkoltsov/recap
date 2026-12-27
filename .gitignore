@@ -1,0 +1,11 @@
+# Private notes, never published
+/discussions/
+
+# Build output
+/target/
+/build/
+
+# macOS and local tools
+.DS_Store
+/.claude/
+/graphify-out/

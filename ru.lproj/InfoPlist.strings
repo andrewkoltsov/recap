@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Recap записывает ваш голос на отдельную дорожку после запуска записи.";
+"NSAudioCaptureUsageDescription" = "Для записи собеседников Recap нужен звук приложений Mac, включая звук в наушниках.";
+"NSScreenCaptureUsageDescription" = "Recap использует ScreenCaptureKit только для аудио. Изображение экрана не сохраняется.";

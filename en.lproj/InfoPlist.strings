@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Recap records your voice on a separate track when you start recording.";
+"NSAudioCaptureUsageDescription" = "Recap needs audio from Mac apps to record the other participants, including when you use headphones.";
+"NSScreenCaptureUsageDescription" = "Recap uses ScreenCaptureKit for audio only. It does not save images of your screen.";
