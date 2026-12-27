@@ -64,7 +64,7 @@ enum Analysis {
   // cannot block on a long answer.
   static func run(
     _ command: String, on file: URL, done: @escaping (Result<URL, Error>) -> Void
-  ) throws -> Process {
+  ) throws -> ShellTask {
     let dir = file.deletingLastPathComponent()
     let id = UUID().uuidString.prefix(6)
     let input = dir.child(".analysis-\(id).in")
@@ -74,22 +74,14 @@ enum Analysis {
     do {
       try inline(file).write(to: input, atomically: true, encoding: .utf8)
       for url in [output, log] { try Data().write(to: url) }
-      let p = Process()
-      p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-      p.arguments = ["-lc", command]
-      p.currentDirectoryURL = dir
-      var environment = ProcessInfo.processInfo.environment
-      environment["RECAP_TRANSCRIPT"] = file.path
-      p.environment = environment
-      p.standardInput = try FileHandle(forReadingFrom: input)
-      p.standardOutput = try FileHandle(forWritingTo: output)
-      p.standardError = try FileHandle(forWritingTo: log)
-      p.terminationHandler = { p in
+      return try ShellTask(
+        command, in: dir, input: input, output: output, log: log, transcript: file
+      ) { code in
         let result = Result<URL, Error> {
           let answer = output.value ?? ""
-          guard p.terminationStatus == 0 else {
+          guard code == 0 else {
             throw Problem(
-              tr(.commandFailed, p.terminationStatus) + "\n" + String((log.value ?? "").suffix(600)))
+              tr(.commandFailed, code) + "\n" + String((log.value ?? "").suffix(600)))
           }
           guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Problem(tr(.commandEmpty))
@@ -101,8 +93,6 @@ enum Analysis {
         clean()
         DispatchQueue.main.async { done(result) }
       }
-      try p.run()
-      return p
     } catch {
       clean()
       throw error

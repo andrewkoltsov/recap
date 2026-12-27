@@ -23,7 +23,12 @@ app="$stage/Recap.app"
 bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
 mkdir -p "$bin" "$res"
-swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O Language.swift LanguageSmoke.swift Indicator.swift Audio.swift Models.swift ModelMenu.swift Library.swift Bridge.swift Analysis.swift App.swift RecordingControl.swift StatusIcon.swift MainMenu.swift main.swift -o "$bin/Recap"
+sources=(Language.swift LanguageSmoke.swift Indicator.swift Audio.swift Models.swift ModelMenu.swift Library.swift Bridge.swift ShellTask.swift Analysis.swift App.swift RecordingControl.swift StatusIcon.swift MainMenu.swift main.swift)
+flags=(-swift-version 5 -target arm64-apple-macosx15.0 -O)
+swiftc "${flags[@]}" -D SMOKE "${sources[@]}" -o "$stage/smoke" &
+smokeBuild=$!
+swiftc "${flags[@]}" "${sources[@]}" -o "$bin/Recap"
+wait $smokeBuild
 cp "${CARGO_TARGET_DIR:-target}/release/recap-core" "$bin/recap-core"
 cp Info.plist "$app/Contents/"
 # Cargo.toml is the only place with the version. 0.4.0 becomes build 400.
@@ -56,4 +61,11 @@ otool -L "$bin/Recap" "$bin/recap-core"
 ditto --noextattr --norsrc "$app" "$out/Recap.app"
 codesign --verify --deep --verbose=2 "$out/Recap.app"
 ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/Recap-app.zip"
+# The tests are a separate app with another identifier and no permissions.
+test="$stage/Recap-smoke.app"
+cp -RX "$app" "$test"
+mv "$stage/smoke" "$test/Contents/MacOS/Recap"
+plutil -replace CFBundleIdentifier -string local.recap.smoke "$test/Contents/Info.plist"
+codesign --force --sign - --timestamp=none --options runtime "$test"
+ditto --noextattr --norsrc "$test" "$out/Recap-smoke.app"
 echo "Recap.app and Recap-app.zip in $out"

@@ -6,7 +6,7 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let store: Library
   let models: ModelMenu
   let analysis: AnalysisSettings
-  var analysisTask: Process?
+  var analysisTask: ShellTask?
   let menu = NSMenu()
   var status: NSStatusItem!
   var shortcut: Hotkey?
@@ -68,7 +68,7 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
           + tr(m == .speakers ? .speakersCredit : .downloadCredit),
         [tr(.download), tr(.cancel)])
     }
-    if smoke {
+    #if SMOKE
       precondition(status.autosaveName == "RecapSmokeOnly" && !status.isVisible)
       Task { @MainActor in
         await self.stopSmoke()
@@ -76,7 +76,7 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.runSmoke()
       }
       return
-    }
+    #else
     shortcut = Hotkey { [weak self] in self?.toggle() }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(sleeping), name: NSWorkspace.willSleepNotification, object: nil)
@@ -95,6 +95,7 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
       UserDefaults.standard.set(true, forKey: "intro")
       confirming = false
     }
+    #endif
   }
 
   // Finder / Launch Services reopen is also useful if a notch or a long
@@ -158,7 +159,7 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return .terminateLater
     }
     if let task = store.task, task.isRunning { task.terminate() }
-    if let task = analysisTask, task.isRunning { task.terminate() }
+    analysisTask?.terminate()
     return .terminateNow
   }
 }

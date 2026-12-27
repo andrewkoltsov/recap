@@ -1,7 +1,8 @@
 import AppKit
 import ScreenCaptureKit
 
-// Invoked only by --smoke-test under a disposable profile. No SCStream starts.
+// Compiled only into Recap-smoke.app. Uses a disposable profile. No SCStream starts.
+#if SMOKE
 extension Recap {
   @MainActor func stopSmoke() async {
     precondition(smoke && store.model == nil)
@@ -82,14 +83,14 @@ extension Recap {
       "OK · AppKit · menu · Codex draft · \(Bridge.app?.path ?? "Codex not installed") · Rust"
     )
     print("OK · ⇧⌥⌘R menu binding (simulated, no registration)")
-    if CommandLine.arguments.count >= 4 {
-      let source = URL(fileURLWithPath: CommandLine.arguments[3])
+    if CommandLine.arguments.count >= 3 {
+      let source = URL(fileURLWithPath: CommandLine.arguments[2])
       try! models.vault.prepare()
       try! models.vault.install(source, as: .ultra)
-      if CommandLine.arguments.count == 5 {
-        try! models.vault.install(URL(fileURLWithPath: CommandLine.arguments[4]), as: .v3)
+      if CommandLine.arguments.count == 4 {
+        try! models.vault.install(URL(fileURLWithPath: CommandLine.arguments[3]), as: .v3)
       }
-      let input = URL(fileURLWithPath: CommandLine.arguments[2])
+      let input = URL(fileURLWithPath: CommandLine.arguments[1])
       let target = try! store.newCall()
       for name in ["mic.wav", "system.wav"] {
         try! fm.copyItem(at: input.child(name), to: target.child(name))
@@ -105,7 +106,7 @@ extension Recap {
         }
         print("OK · recovery · Swift → Rust → latest.md")
         print(text)
-        if CommandLine.arguments.count == 5 {
+        if CommandLine.arguments.count == 4 {
           self.store.changed = nil
           self.models.choose(.v3)
           precondition(self.store.model?.lastPathComponent == SpeechModel.v3.filename)
@@ -175,6 +176,21 @@ extension Recap {
     }
     let left = try! fm.contentsOfDirectory(atPath: dir.path)
     precondition(!left.contains { $0.hasPrefix(".analysis") })
+    // The command answers for its own permissions and gets a clean environment. Quitting
+    // Recap ends it together with its children.
+    setenv("ZDOTDIR", "/nonexistent", 1)
+    var stopped: Result<URL, Error>?
+    let task = try! Analysis.run("echo \"[$ZDOTDIR]\" >&2; sleep 30; true", on: dir.transcript) {
+      stopped = $0
+    }
+    unsetenv("ZDOTDIR")
+    precondition(ShellTask.responsible(for: task.pid) == task.pid, "permissions are inherited")
+    try! await Task.sleep(nanoseconds: 1_000_000_000)
+    task.terminate()
+    for _ in 0..<100 where stopped == nil { try! await Task.sleep(nanoseconds: 20_000_000) }
+    guard case .failure(let error)? = stopped else { preconditionFailure("not stopped") }
+    precondition(error.localizedDescription.contains("[]"), error.localizedDescription)
+    task.terminate()
     try! fm.removeItem(at: dir)
     print("OK · analysis command")
   }
@@ -411,3 +427,4 @@ extension Recap {
     print("OK · no flicker beside the capture indicator")
   }
 }
+#endif

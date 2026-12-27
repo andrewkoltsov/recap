@@ -1,7 +1,12 @@
 import AppKit
 
 umask(0o077)
-let smoke = CommandLine.arguments.contains("--smoke-test")
+// The test mode exists only in Recap-smoke.app, which has no permissions to misuse.
+#if SMOKE
+  let smoke = true
+#else
+  let smoke = false
+#endif
 let root =
   smoke
   ? fm.temporaryDirectory.child(UUID().uuidString)

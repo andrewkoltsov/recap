@@ -54,12 +54,12 @@ Recordings stay in `~/Library/Application Support/Recap/Calls/` until you delete
 | ChatGPT | The whole transcript, through the clipboard | You paste and send it |
 | Your command | The whole transcript, on standard input | As soon as you choose to analyze |
 
-Your command also gets the file path in `RECAP_TRANSCRIPT`. Its output is saved as `analysis.md` beside the recording.
+Your command also gets the file path in `RECAP_TRANSCRIPT`. Its output is saved as `analysis.md` beside the recording. The command does not inherit Recap's microphone and screen recording permissions.
 
 ## Tests
 
 ```bash
-build/Recap.app/Contents/MacOS/Recap --smoke-test
+build/Recap-smoke.app/Contents/MacOS/Recap
 swiftc Language.swift Audio.swift StopTests.swift -o build/stop-tests && build/stop-tests
 swiftc -O Language.swift Models.swift ModelTests.swift -o build/model-tests && build/model-tests "$(mktemp -d)/check"
 ./test.sh build/Recap.app/Contents/MacOS/recap-core
