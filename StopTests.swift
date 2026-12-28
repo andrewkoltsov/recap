@@ -87,6 +87,36 @@ import ScreenCaptureKit
       precondition(lock.withLock { used } == expected)
       print("OK microphone", name, used)
     }
+    // A route change during the fourth failed attempt's retry delay must
+    // receive its own complete retry budget.
+    for target in ["c", "a"] {
+      let dir = root.appendingPathComponent("mic-changed-during-retry-" + target)
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let lock = NSLock()
+      var used: [String] = []
+      let r = try Recorder(
+        folder: dir, retryDelay: 0.1, microphone: "a",
+        useMicrophone: { id in
+          let n = lock.withLock {
+            used.append(id)
+            return used.filter { $0 == id }.count
+          }
+          if id == "b" || n < 4 { throw Problem("busy") }
+        })
+      r.follow("b")
+      for _ in 0..<200 {
+        if lock.withLock({ used.count == 4 }) { break }
+        try await Task.sleep(nanoseconds: 5_000_000)
+      }
+      precondition(lock.withLock { used.count == 4 })
+      r.follow(target)
+      try await Task.sleep(nanoseconds: 600_000_000)
+      let expected = Array(repeating: "b", count: 4) + Array(repeating: target, count: 4)
+      precondition(lock.withLock { used } == expected)
+      precondition(!r.microphoneStuck)
+      try await r.stop()
+      print("OK microphone changed during retry", used)
+    }
     print("OK default input", Microphone.current == nil ? "none" : "found")
   }
 }

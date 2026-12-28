@@ -13,6 +13,73 @@ fn plain(word: &str) -> Vec<char> {
         .filter(|c| c.is_alphanumeric())
         .collect()
 }
+// Words that change the meaning of a phrase: negations, numbers, dates and names. The key
+// is what has to agree on both tracks, so "пятницу" and "пятницы" are the same day.
+fn key(word: &str, starts: bool) -> Option<String> {
+    let raw = word.to_lowercase().replace('ё', "е").replace('’', "'");
+    if raw.contains(|c: char| c.is_ascii_digit()) {
+        let sign = |c: char| !c.is_alphanumeric() && c != '-' && c != '−' && c != '+';
+        let end = |c: char| !c.is_alphanumeric() && c != '%';
+        let number = raw.trim_start_matches(sign).trim_end_matches(end);
+        return Some(number.replace('−', "-"));
+    }
+    let w: String = raw.chars().filter(|c| c.is_alphanumeric()).collect();
+    const EXACT: &[&str] = &[
+        "не", "нет", "ни", "без", "нельзя", "никогда", "никто", "никого", "ничего", "никак",
+        "против", "кроме", "до", "после", "раньше", "позже", "вчера", "сегодня", "завтра",
+        "послезавтра", "два", "две", "двух", "три", "трех", "сто", "no", "not", "never", "none",
+        "nothing", "nobody", "without", "cannot", "against", "except", "before", "after",
+        "earlier", "later", "yesterday", "today", "tomorrow", "one", "two", "three", "four",
+        "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "twenty", "thirty",
+        "forty", "fifty", "hundred", "thousand", "million",
+    ];
+    if raw.contains("n't") || EXACT.contains(&w.as_str()) {
+        return Some(w);
+    }
+    const FORMS: &[(&str, &[&str])] = &[
+        ("среда", &["среда", "среду", "среды", "среде"]),
+        ("май", &["май", "мая", "мае"]),
+        ("один", &["один", "одна", "одно", "одну", "одного", "одной"]),
+    ];
+    if let Some((k, _)) = FORMS.iter().find(|(_, forms)| forms.contains(&w.as_str())) {
+        return Some((*k).into());
+    }
+    const STEMS: &[&str] = &[
+        "понедельник", "вторник", "четверг", "пятниц", "суббот", "воскресен", "январ", "феврал",
+        "апрел", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр", "четыр", "пятнадцат",
+        "пятьдесят", "пять", "шест", "семь", "восем", "девят", "десят", "двадцат", "тридцат",
+        "сорок", "полтор", "тысяч", "миллион", "monday", "tuesday", "wednesday", "thursday",
+        "friday", "saturday", "sunday", "january", "february", "april", "june", "july", "august",
+        "september", "october", "november", "december",
+    ];
+    if let Some(stem) = STEMS.iter().find(|s| w.starts_with(**s)) {
+        return Some((*stem).into());
+    }
+    // A capital letter inside a sentence is most likely a name.
+    (!starts && word.chars().find(|c| c.is_alphanumeric()).is_some_and(char::is_uppercase))
+        .then_some(w)
+}
+struct Word {
+    at: usize,
+    text: Vec<char>,
+    key: Option<String>,
+}
+impl Word {
+    fn differs(&self, other: &Word) -> bool {
+        let digit = |w: &Word| w.text.iter().any(char::is_ascii_digit);
+        self.key != other.key && (self.text != other.text || digit(self))
+    }
+}
+fn words(row: &Row) -> Vec<Word> {
+    let mut starts = true;
+    row.iter()
+        .map(|(at, word)| {
+            let key = key(word, starts);
+            starts = word.ends_with(['.', '!', '?', '…']);
+            Word { at: *at, text: plain(word), key }
+        })
+        .collect()
+}
 // The two tracks are recognised separately, so allow small spelling differences.
 fn same(a: &[char], b: &[char]) -> bool {
     if a == b {
@@ -35,17 +102,17 @@ fn same(a: &[char], b: &[char]) -> bool {
     line[b.len()] <= allowed
 }
 // Longest common sequence of words that also sound at the same moment.
-fn repeated(row: &Row, system: &[(usize, Vec<char>)]) -> Vec<bool> {
+fn repeated(row: &[Word], system: &[Word]) -> Vec<Option<usize>> {
     let n = row.len();
-    let (first, last) = (row[0].0, row[n - 1].0);
+    let (first, last) = (row[0].at, row[n - 1].at);
     let near: Vec<_> = system
         .iter()
-        .filter(|w| w.0 + NEAR >= first && w.0 <= last + NEAR)
+        .enumerate()
+        .filter(|(_, w)| w.at + NEAR >= first && w.at <= last + NEAR)
         .collect();
     let m = near.len();
-    let words: Vec<_> = row.iter().map(|w| plain(&w.1)).collect();
     let hit = |i: usize, j: usize| {
-        row[i].0.abs_diff(near[j].0) <= NEAR && same(&words[i], &near[j].1)
+        row[i].at.abs_diff(near[j].1.at) <= NEAR && same(&row[i].text, &near[j].1.text)
     };
     let mut best = vec![vec![0u32; m + 1]; n + 1];
     for i in (0..n).rev() {
@@ -57,11 +124,11 @@ fn repeated(row: &Row, system: &[(usize, Vec<char>)]) -> Vec<bool> {
             };
         }
     }
-    let mut flags = vec![false; n];
+    let mut pairs = vec![None; n];
     let (mut i, mut j) = (0, 0);
     while i < n && j < m {
         if hit(i, j) {
-            flags[i] = true;
+            pairs[i] = Some(near[j].0);
             i += 1;
             j += 1;
         } else if best[i + 1][j] >= best[i][j + 1] {
@@ -70,7 +137,7 @@ fn repeated(row: &Row, system: &[(usize, Vec<char>)]) -> Vec<bool> {
             j += 1
         }
     }
-    flags
+    pairs
 }
 fn count(flags: &[bool]) -> usize {
     flags.iter().filter(|f| **f).count()
@@ -91,12 +158,13 @@ fn lead(flags: impl Iterator<Item = bool>) -> usize {
 }
 /// Returns what the microphone adds and what was removed.
 pub fn split(mic: Vec<Row>, system: &[Row]) -> (Vec<Row>, Vec<Row>) {
-    let heard: Vec<_> = system
+    let heard: Vec<_> = system.iter().flat_map(words).collect();
+    let spoken: Vec<_> = mic.iter().map(words).collect();
+    let pairs: Vec<_> = spoken.iter().map(|r| repeated(r, &heard)).collect();
+    let flags: Vec<Vec<bool>> = pairs
         .iter()
-        .flatten()
-        .map(|w| (w.0, plain(&w.1)))
+        .map(|p| p.iter().map(Option::is_some).collect())
         .collect();
-    let flags: Vec<_> = mic.iter().map(|r| repeated(r, &heard)).collect();
     // With headphones there is no echo and nothing may be touched. Judge by phrases
     // long enough not to match by chance.
     let long = flags.iter().filter(|f| f.len() >= 4).count();
@@ -107,17 +175,50 @@ pub fn split(mic: Vec<Row>, system: &[Row]) -> (Vec<Row>, Vec<Row>) {
     if echo < 3 || echo * 5 < long {
         return (mic, vec![]);
     }
+    let mut matched = vec![false; heard.len()];
+    pairs.iter().flatten().flatten().for_each(|&j| matched[j] = true);
+    // "I do not agree" over "I agree" is an answer, even though most words match. Any
+    // difference in a word that matters keeps the whole phrase.
+    let answers = |row: &[Word], pairs: &[Option<usize>]| {
+        let (Some(first), Some(last)) = (row.first(), row.last()) else {
+            return false;
+        };
+        let own = row.iter().zip(pairs).any(|(w, p)| match p {
+            Some(j) => w.differs(&heard[*j]),
+            None => w.key.is_some(),
+        });
+        // The same the other way round: the other side said "not", the microphone did not.
+        // Names are left out here, they are often just misheard.
+        let missing = heard.iter().zip(&matched).any(|(w, m)| {
+            !m && w.at + RATE / 2 >= first.at
+                && w.at <= last.at + RATE / 2
+                && w.key.as_ref().is_some_and(|k| key(k, true).is_some())
+        });
+        own || missing
+    };
+    // Two people can say "yes" together. A short echo has to be exact and simultaneous.
+    let short = |row: &[Word], pairs: &[Option<usize>]| {
+        row.iter().zip(pairs).all(|(w, p)| {
+            p.is_some_and(|j| w.text == heard[j].text && w.at.abs_diff(heard[j].at) <= NEAR / 3)
+        })
+    };
     let (mut kept, mut removed) = (vec![], vec![]);
-    for (row, f) in mic.into_iter().zip(flags) {
+    for (((row, f), w), p) in mic.into_iter().zip(flags).zip(&spoken).zip(&pairs) {
         let own = f.split(|x| *x).map(<[bool]>::len).max().unwrap_or(0);
-        let gone = if f.len() < 4 { count(&f) == f.len() } else { mostly(&f) && own < 4 };
+        let gone = if f.len() < 4 { short(w, p) } else { mostly(&f) && own < 4 };
         if gone {
-            removed.push(row);
+            if answers(w, p) { &mut kept } else { &mut removed }.push(row);
             continue;
         }
         // One phrase can hold both an echo and an answer to it.
-        let start = lead(f.iter().copied());
-        let end = (row.len() - lead(f.iter().rev().copied())).max(start);
+        let mut start = lead(f.iter().copied());
+        let mut end = (row.len() - lead(f.iter().rev().copied())).max(start);
+        if answers(&w[..start], &p[..start]) {
+            start = 0
+        }
+        if answers(&w[end..], &p[end..]) {
+            end = row.len()
+        }
         for (part, echo) in [
             (&row[..start], true),
             (&row[start..end], false),
@@ -194,5 +295,49 @@ mod tests {
         ];
         let (kept, removed) = split(mic.clone(), &system());
         assert!(kept == mic && removed.is_empty());
+    }
+    #[test]
+    fn answers_stay() {
+        let pairs = [
+            ("Я согласен на пятницу", "Я не согласен на пятницу"),
+            ("Я не согласен на пятницу", "Я согласен на пятницу"),
+            ("Не готов этот новый релиз", "Готов этот новый релиз"),
+            ("Отправьте 150 файлов сегодня вечером", "Отправьте 151 файлов сегодня вечером"),
+            ("Поставьте лимит 15 процентов", "Поставьте лимит 1.5 процентов"),
+            ("Поставьте значение 10 процентов", "Поставьте значение -10 процентов"),
+            ("Нужно пять новых серверов", "Нужно шесть новых серверов"),
+            ("Попросите Анну закончить отчёт", "Попросите Аллу закончить отчёт"),
+            ("Релиз будет готов в среду", "Релиз будет готов в четверг"),
+            ("Этот код уже в релизе", "Этот код уже не в релизе"),
+            ("We can ship it today", "We can't ship it today"),
+            ("We should ship it before Monday", "We should ship it after Monday"),
+        ];
+        for (other, me) in pairs {
+            let mut sys = system();
+            sys.push(row(30., other));
+            let mut mic = system()[..3].to_vec();
+            mic.push(row(30.1, me));
+            let (kept, removed) = split(mic, &sys);
+            assert_eq!(text(&kept), [me], "{other}");
+            assert_eq!(removed.len(), 3, "{other}");
+        }
+    }
+    #[test]
+    fn echo_with_dates_goes() {
+        let same = "Мы не успеем к 15 марта, Анна вернётся в среду.";
+        let mut sys = system();
+        sys.push(row(30., same));
+        let mut mic = system()[..3].to_vec();
+        mic.push(row(30.2, "мы не успеем к 15 марта Анна вернется в среду"));
+        let (kept, removed) = split(mic, &sys);
+        assert_eq!((kept.len(), removed.len()), (0, 4));
+    }
+    #[test]
+    fn short_answers_stay() {
+        let mut sys = system();
+        sys.extend([row(30., "Согласен."), row(34., "Хорошо.")]);
+        let mut mic = system()[..3].to_vec();
+        mic.extend([row(30.8, "Согласен."), row(34.1, "Хорошо.")]);
+        assert_eq!(text(&split(mic, &sys).0), ["Согласен."]);
     }
 }

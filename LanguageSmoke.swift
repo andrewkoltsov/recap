@@ -115,7 +115,7 @@ extension Recap {
           print("OK · selection v3 → Ultra")
         }
         try? fm.removeItem(at: self.store.calls.deletingLastPathComponent())
-        NSApp.terminate(nil)
+        self.quitSmoke()
       }
       store.recover()
       precondition(store.model == nil && store.pending.count == 1)
@@ -123,7 +123,7 @@ extension Recap {
       return
     }
     try? fm.removeItem(at: store.calls.deletingLastPathComponent())
-    NSApp.terminate(nil)
+    quitSmoke()
     return
   }
 
@@ -216,16 +216,71 @@ extension Recap {
     precondition(rows().contains(tr(.transcribeWith, SpeechModel.ultra.name)))
     models.active = .v3
     precondition(rows().contains(again) && rows().contains(tr(.trash)))
+    analysisFolder = dir
+    precondition(!rows().contains(again) && !rows().contains(tr(.trash)))
+    analysisFolder = nil
+    // Fake model files exist only in this disposable smoke profile. Never start a worker with them.
+    try! models.vault.prepare()
+    for spec in SpeechModel.catalog + [.speakers] {
+      try! Data().write(to: models.vault.path(spec))
+    }
+    models.installed = SpeechModel.catalog + [.speakers]
+    models.active = .v3
+    store.model = models.vault.path(.v3)
+    store.speakers = models.vault.path(.speakers)
+    store.shuttingDown = true
+    try! store.redo(dir) // shutdown blocks new redos entirely
+    precondition(store.pending.isEmpty && !dir.child(".again").exists)
+    store.shuttingDown = false
+    store.current = store.calls.child("busy-mock")
     try! store.redo(dir)
     precondition(store.pending == [dir] && dir.child(".again").exists)
     precondition(dir.child("transcript · Parakeet Ultra.md").value == text)
+    let marker = try! Data(contentsOf: dir.child(".again"))
+    let pinned = try! JSONDecoder().decode(Library.Selection.self, from: marker)
+    precondition(pinned == .init(model: SpeechModel.v3.slug, speakers: true))
     precondition(!rows().contains(again) && !rows().contains(tr(.trash)))
-    store.pending.removeAll()
-    store.recover()
-    precondition(store.pending.contains(dir))
+    store.model = models.vault.path(.ultra)
+    store.speakers = nil
+    store.runNext()
+    precondition(try! Data(contentsOf: dir.child(".again")) == marker)
+    let recovered = Library(root: store.root)
+    recovered.recover()
+    precondition(recovered.pending == [dir] && !recovered.runnable(dir))
+    recovered.verifiedModels = [.ultra]
+    recovered.model = models.vault.path(.ultra)
+    precondition(!recovered.runnable(dir))
+    recovered.verifiedModels = [.v3, .speakers]
+    precondition(recovered.runnable(dir))
+    try! Data().write(to: dir.child(".again")) // legacy marker
+    precondition(!recovered.runnable(dir))
+    recovered.verifiedModels.append(.ultra)
+    precondition(recovered.runnable(dir))
+    store.current = nil
     store.pending.removeAll()
     models.active = nil
-    try! fm.removeItem(at: dir)
+    store.model = nil
+    store.speakers = nil
+    models.installed = []
+    for spec in SpeechModel.catalog + [.speakers] { try! fm.removeItem(at: models.vault.path(spec)) }
+    // Repair latest without using the user's Trash or files.
+    let retry = try! store.newCall()
+    for name in ["mic.wav", "system.wav", "error.txt"] { try! Data().write(to: retry.child(name)) }
+    let waiting = Library(root: store.root)
+    waiting.current = store.calls.child("busy-mock")
+    try! waiting.retry(retry)
+    precondition(!retry.child("error.txt").exists && waiting.pending.contains(retry))
+    let restarted = Library(root: store.root)
+    restarted.recover()
+    precondition(restarted.pending.contains(retry))
+    try! fm.removeItem(at: retry)
+    let previous = store.all.first(where: { $0 != dir && $0.transcript.exists })!
+    let latest = store.root.child("latest.md")
+    try! fm.createSymbolicLink(atPath: latest.path, withDestinationPath: "Calls/" + dir.lastPathComponent + "/transcript.md")
+    try! store.updateLatest(removing: dir) { try fm.removeItem(at: dir) }
+    precondition(try! fm.destinationOfSymbolicLink(atPath: latest.path) == "Calls/" + previous.lastPathComponent + "/transcript.md")
+    try! fm.removeItem(at: latest)
+    print("OK · pinned model and speaker recovery · latest repair · analysis exclusion · shutdown")
     func speakerRow() -> NSMenuItem? {
       let m = NSMenu()
       models.add(to: m)

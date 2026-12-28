@@ -35,13 +35,20 @@ var appVersion: String {
 extension Recap {
   func actions(_ m: NSMenu, _ dir: URL) {
     let file = dir.transcript
-    let busy = store.current == dir || store.pending.contains(dir)
+    let busy = store.busy(dir) || analysisFolder?.path == dir.path
     if file.exists {
+      if !busy, let detail = dir.child("error.txt").value {
+        m.row(tr(.errorDetails), "exclamationmark.triangle") {
+          self.alert(tr(.processingError), UI.message(detail))
+        }
+      }
       if analysisTask != nil && analysis.target == .command {
         m.row(tr(.analyzing), "sparkles")
-      } else {
-        m.row(analysis.target.action, "sparkles") { self.analyze(file) }.toolTip =
-          analysis.target.hint
+      } else if !busy {
+        m.row(analysis.target.action, "sparkles") {
+          guard !self.store.busy(dir), self.analysisFolder?.path != dir.path else { return }
+          self.analyze(file)
+        }.toolTip = analysis.target.hint
       }
       m.row(tr(.copy), "doc.on.doc") {
         Analysis.copy(Bridge.prompt(file))
@@ -53,13 +60,14 @@ extension Recap {
         m.row(tr(.processing))
       } else if let model = models.active {
         m.row(tr(.transcribeWith, model.name), "arrow.clockwise") {
+          guard self.analysisFolder?.path != dir.path, !self.store.busy(dir) else { return }
           do { try self.store.redo(dir) } catch {
             self.alert(tr(.processingError), error.localizedDescription)
           }
         }.toolTip = tr(.transcribeHint)
       }
     } else if busy {
-      m.row(store.model == nil ? tr(.waiting) : tr(.processing))
+      m.row(store.current == dir || store.runnable(dir) || analysisFolder?.path == dir.path ? tr(.processing) : tr(.waiting))
     } else {
       if let detail = dir.child("error.txt").value {
         m.row(tr(.errorDetails), "exclamationmark.triangle") {
@@ -68,16 +76,22 @@ extension Recap {
       }
       m.row(tr(.retry), "arrow.clockwise") {
         self.lastFailure = nil
-        self.store.enqueue(dir)
+        do { try self.store.retry(dir) } catch {
+          self.alert(tr(.processingError), error.localizedDescription)
+        }
       }
     }
     m.row(tr(.showFiles), "folder") { NSWorkspace.shared.open(dir) }
     if !busy {
       m.row(tr(.trash), "trash") {
         guard self.alert(tr(.trashTitle), dir.title + tr(.trashDetail), [tr(.trash), tr(.cancel)]),
-          self.store.current != dir, !self.store.pending.contains(dir)
+          !self.store.busy(dir), self.analysisFolder?.path != dir.path
         else { return }
-        do { try fm.trashItem(at: dir, resultingItemURL: nil) } catch {
+        do {
+          try self.store.updateLatest(removing: dir) {
+            try fm.trashItem(at: dir, resultingItemURL: nil)
+          }
+        } catch {
           self.alert(tr(.trashFailed), error.localizedDescription)
         }
       }
@@ -125,8 +139,9 @@ extension Recap {
       }
     }
     models.add(to: menu)
-    if store.model == nil && !store.pending.isEmpty {
-      menu.row(tr(.waitingCount, store.pending.count))
+    let waiting = store.pending.filter { !store.runnable($0) }.count
+    if waiting > 0 {
+      menu.row(tr(.waitingCount, waiting))
     }
     if let dir = store.current {
       menu.divider()

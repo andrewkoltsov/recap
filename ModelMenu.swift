@@ -6,7 +6,9 @@ final class ModelMenu {
   let store: Library
   var update: (() -> Void)?
   var confirm: ((SpeechModel) -> Bool)?
-  var installed: [SpeechModel] = []
+  var installed: [SpeechModel] = [] {
+    didSet { store.verifiedModels = installed }
+  }
   var active: SpeechModel?
   private var problem: String?
   private var failed: SpeechModel?
@@ -38,6 +40,7 @@ final class ModelMenu {
     } catch { problem = error.localizedDescription }
     store.speakers = separates ? vault.path(.speakers) : nil
     publish()
+    store.runNext()
   }
   func prepare() {
     busy = tr(.checking)
@@ -64,10 +67,11 @@ final class ModelMenu {
       let message = issue
       DispatchQueue.main.async {
         self.installed = valid
+        self.store.modelsChecked = true
         self.busy = nil
         self.problem = message
         self.store.speakers = self.separates ? vault.path(.speakers) : nil
-        if let m = vault.preferred(valid.filter(SpeechModel.catalog.contains)) { self.choose(m) } else { self.publish() }
+        if let m = vault.preferred(valid.filter(SpeechModel.catalog.contains)) { self.choose(m) } else { self.publish(); self.store.runNext() }
       }
     }
   }
@@ -81,6 +85,7 @@ final class ModelMenu {
       }
       problem = tr(.missing)
       publish()
+      store.runNext()
       return
     }
     do { try vault.select(m) } catch { problem = error.localizedDescription }

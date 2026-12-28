@@ -165,7 +165,6 @@ final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput {
   private var wanted: String?
   private var switching = false
   private var useMicrophone: ((String) async throws -> Void)?
-  private var observer: NSObjectProtocol?
   private let retryDelay: Double
   private var stuck = false
   var microphoneStuck: Bool { meterLock.withLock { stuck } }
@@ -191,7 +190,7 @@ final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput {
     self.folder = folder
     tracks = try ["mic.wav", "system.wav"].map { try Track(folder.appendingPathComponent($0)) }
   }
-  deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+  deinit { NotificationCenter.default.removeObserver(self) }
   private static func configuration(_ microphone: String?) -> SCStreamConfiguration {
     let config = SCStreamConfiguration()
     config.capturesAudio = true
@@ -223,18 +222,18 @@ final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput {
       }
       _ = Microphone.watch
       // Bluetooth headphones change the route several times in a row.
-      observer = NotificationCenter.default.addObserver(
-        forName: Microphone.changed, object: nil, queue: nil
-      ) { [weak self] _ in
-        self?.queue.asyncAfter(deadline: .now() + 0.7) { [weak self] in
-          self?.follow(Microphone.current)
-        }
-      }
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(microphoneChanged(_:)), name: Microphone.changed, object: nil)
       // It may have changed while capture was starting.
       follow(Microphone.current)
     } catch {
       guard Self.userStopped(error) else { throw error }
       backendDidStop(error)
+    }
+  }
+  @objc private func microphoneChanged(_ notification: Notification) {
+    queue.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+      self?.follow(Microphone.current)
     }
   }
   func stream(
@@ -262,13 +261,19 @@ final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput {
   }
   private func applyMicrophone() async {
     var failures = 0
+    var attempted: String?
+    var uncertain = microphoneStuck
     while true {
       let next: (id: String, use: (String) async throws -> Void)? = queue.sync {
+        if wanted != attempted {
+          attempted = wanted
+          failures = 0
+        }
         guard !ended, stopTask == nil, failures < 4, let wanted, let useMicrophone,
-          wanted != microphone || failures > 0
+          wanted != microphone || uncertain
         else {
           switching = false
-          meterLock.withLock { stuck = failures > 0 }
+          meterLock.withLock { stuck = uncertain }
           return nil
         }
         return (wanted, useMicrophone)
@@ -278,7 +283,12 @@ final class Recorder: NSObject, SCStreamDelegate, SCStreamOutput {
         try await next.use(next.id)
         queue.sync { microphone = next.id }
         failures = 0
+        uncertain = false
       } catch {
+        // A failed update might have changed part of the backend's state.
+        // Confirm the route even if the next request returns to the last
+        // successful device.
+        uncertain = true
         failures += 1
         try? await Task.sleep(nanoseconds: UInt64(retryDelay * 1_000_000_000))
       }

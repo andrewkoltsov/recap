@@ -23,7 +23,7 @@ app="$stage/Recap.app"
 bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
 mkdir -p "$bin" "$res"
-sources=(Language.swift LanguageSmoke.swift Indicator.swift Audio.swift Models.swift ModelMenu.swift Library.swift Bridge.swift ShellTask.swift Analysis.swift App.swift RecordingControl.swift StatusIcon.swift MainMenu.swift main.swift)
+sources=(Language.swift LanguageSmoke.swift ShutdownSmoke.swift Indicator.swift Audio.swift Models.swift ModelMenu.swift Library.swift Bridge.swift ShellTask.swift Analysis.swift App.swift RecordingControl.swift StatusIcon.swift MainMenu.swift main.swift)
 flags=(-swift-version 5 -target arm64-apple-macosx15.0 -O)
 swiftc "${flags[@]}" -D SMOKE "${sources[@]}" -o "$stage/smoke" &
 smokeBuild=$!
@@ -31,7 +31,7 @@ swiftc "${flags[@]}" "${sources[@]}" -o "$bin/Recap"
 wait $smokeBuild
 cp "${CARGO_TARGET_DIR:-target}/release/recap-core" "$bin/recap-core"
 cp Info.plist "$app/Contents/"
-# Cargo.toml is the only place with the version. 0.4.0 becomes build 400.
+# Cargo.toml is the only place with the version. 0.5.0 becomes build 500.
 version=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1)
 IFS=. read -r major minor patch <<<"$version"
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
@@ -58,6 +58,8 @@ if [[ $identity != - ]]; then
 fi
 codesign --verify --deep --strict --verbose=2 "$app"
 otool -L "$bin/Recap" "$bin/recap-core"
+# Start clean: ditto would keep files that are no longer part of the app.
+rm -rf "$out/Recap.app" "$out/Recap-smoke.app"
 ditto --noextattr --norsrc "$app" "$out/Recap.app"
 codesign --verify --deep --verbose=2 "$out/Recap.app"
 ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/Recap-app.zip"

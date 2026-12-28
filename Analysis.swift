@@ -59,30 +59,61 @@ enum Analysis {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
   }
-  // Runs the user's own command in their login shell. The prompt with the transcript
-  // goes to standard input, the answer becomes analysis.md. Files instead of pipes
-  // cannot block on a long answer.
+  // Private scratch space under Recap's root, outside the call history. Its
+  // contents are disposable; successful answers are moved into the call folder.
+  static func scratch(root: URL) -> URL { root.child("AnalysisTemporary") }
+
+  static func cleanAbandoned(root: URL) {
+    let folder = scratch(root: root)
+    guard let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+      values.isDirectory == true, values.isSymbolicLink != true
+    else { return }
+    let entries = (try? fm.contentsOfDirectory(
+      at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])) ?? []
+    for entry in entries {
+      guard UUID(uuidString: entry.lastPathComponent) != nil,
+        let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+        values.isDirectory == true, values.isSymbolicLink != true
+      else { continue }
+      guard let names = try? fm.contentsOfDirectory(atPath: entry.path),
+        names.allSatisfy({ ["input", "output", "log"].contains($0) })
+      else { continue }
+      try? fm.removeItem(at: entry)
+    }
+  }
+
+  // Runs the user's own command in their login shell. Standard streams use
+  // private files, which cannot block on a long answer.
   static func run(
     _ command: String, on file: URL, done: @escaping (Result<URL, Error>) -> Void
   ) throws -> ShellTask {
     let dir = file.deletingLastPathComponent()
-    let id = UUID().uuidString.prefix(6)
-    let input = dir.child(".analysis-\(id).in")
-    let output = dir.child(".analysis-\(id).out")
-    let log = dir.child(".analysis-\(id).log")
-    func clean() { for url in [input, output, log] { try? fm.removeItem(at: url) } }
+    let scratch = scratch(root: dir.deletingLastPathComponent().deletingLastPathComponent())
+    try fm.createDirectory(at: scratch, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    let values = try scratch.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+    guard values.isDirectory == true, values.isSymbolicLink != true else { throw POSIXError(.EINVAL) }
+    let work = scratch.child(UUID().uuidString)
+    try fm.createDirectory(at: work, withIntermediateDirectories: false,
+      attributes: [.posixPermissions: 0o700])
+    let input = work.child("input")
+    let output = work.child("output")
+    let log = work.child("log")
+    func clean() { try? fm.removeItem(at: work) }
     do {
-      try inline(file).write(to: input, atomically: true, encoding: .utf8)
+      // Create directly inside the private directory so an interrupted atomic
+      // write cannot leave an unknown sibling beside the intended file.
+      try inline(file).write(to: input, atomically: false, encoding: .utf8)
       for url in [output, log] { try Data().write(to: url) }
-      return try ShellTask(
+      let task = try ShellTask(
         command, in: dir, input: input, output: output, log: log, transcript: file
       ) { code in
         let result = Result<URL, Error> {
-          let answer = output.value ?? ""
           guard code == 0 else {
             throw Problem(
               tr(.commandFailed, code) + "\n" + String((log.value ?? "").suffix(600)))
           }
+          let answer = output.value ?? ""
           guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Problem(tr(.commandEmpty))
           }
@@ -93,6 +124,9 @@ enum Analysis {
         clean()
         DispatchQueue.main.async { done(result) }
       }
+      // posix_spawn has opened stdin already. Only its descriptor is needed.
+      try? fm.removeItem(at: input)
+      return task
     } catch {
       clean()
       throw error
@@ -102,11 +136,18 @@ enum Analysis {
 
 extension Recap {
   func analyze(_ file: URL) {
+    guard !shuttingDown else { return }
     let target = analysis.target
-    let failed: (String) -> Void = { [weak self] in self?.alert(tr(.analysisFailed), $0) }
+    let failed: (String) -> Void = { [weak self] message in
+      guard let self, !self.shuttingDown else { return }
+      self.alert(tr(.analysisFailed), message)
+    }
     switch target {
     case .codex:
-      Bridge.open(file) { [weak self] in self?.alert(tr(.codexError), $0) }
+      Bridge.open(file) { [weak self] message in
+        guard let self, !self.shuttingDown else { return }
+        self.alert(tr(.codexError), message)
+      }
     case .claude:
       guard let url = Analysis.claude(file), NSWorkspace.shared.urlForApplication(toOpen: url) != nil
       else { return failed(tr(.missingClaude)) }
@@ -117,16 +158,23 @@ extension Recap {
       }
       NSWorkspace.shared.open(URL(string: "https://chatgpt.com/")!)
     case .command:
-      guard analysisTask == nil else { return }
+      let folder = file.deletingLastPathComponent()
+      guard analysisTask == nil, !store.busy(folder) else { return }
       guard !analysis.command.isEmpty || editCommand() else { return }
+      guard !shuttingDown, analysisTask == nil, !store.busy(folder) else { return }
       do {
         analysisTask = try Analysis.run(analysis.command, on: file) { [weak self] result in
-          self?.analysisTask = nil
+          guard let self else { return }
+          self.analysisTask = nil
+          self.analysisFolder = nil
+          self.checkShutdown()
+          guard !self.shuttingDown else { return }
           switch result {
-          case .success(let url): self?.openText(url)
+          case .success(let url): self.openText(url)
           case .failure(let error): failed(error.localizedDescription)
           }
         }
+        analysisFolder = folder
       } catch { failed(error.localizedDescription) }
     }
   }
@@ -141,7 +189,7 @@ extension Recap {
     }
   }
   @discardableResult func editCommand() -> Bool {
-    if smoke { return false }
+    if smoke || shuttingDown { return false }
     NSApp.activate(ignoringOtherApps: true)
     let a = NSAlert()
     a.messageText = tr(.commandTitle)

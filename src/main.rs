@@ -175,10 +175,29 @@ fn latest(dir: &Path) -> Result<()> {
         .parent()
         .and_then(Path::parent)
         .ok_or(local("Recap folder not found.", "Нет папки Recap"))?;
-    let _guard = lock(&root.join(".latest.lock"))?;
+    let _guard = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(root.join(".latest.lock"))?;
+    if unsafe { flock(_guard.as_raw_fd(), 2) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
     let link = root.join("latest.md");
     let id = dir.file_name().unwrap();
+    if fs::symlink_metadata(&link).is_ok_and(|m| !m.file_type().is_symlink()) {
+        return Ok(());
+    }
     if let Ok(old) = fs::read_link(&link) {
+        let mut parts = old.components();
+        if parts.next() != Some(std::path::Component::Normal("Calls".as_ref()))
+            || !matches!(parts.next(), Some(std::path::Component::Normal(id)) if !id.to_string_lossy().starts_with('.'))
+            || parts.next() != Some(std::path::Component::Normal("transcript.md".as_ref()))
+            || parts.next().is_some()
+        {
+            return Ok(());
+        }
         if link.exists()
             && old
                 .parent()
@@ -425,6 +444,14 @@ mod tests {
             fs::read_to_string(p.join("latest.md")).unwrap(),
             b.to_string_lossy()
         );
+        fs::remove_file(p.join("latest.md")).unwrap();
+        fs::write(p.join("latest.md"), "keep this ordinary file").unwrap();
+        latest(&a).unwrap();
+        assert_eq!(fs::read_to_string(p.join("latest.md")).unwrap(), "keep this ordinary file");
+        fs::remove_file(p.join("latest.md")).unwrap();
+        symlink("some-other-missing-file", p.join("latest.md")).unwrap();
+        latest(&a).unwrap();
+        assert_eq!(fs::read_link(p.join("latest.md")).unwrap(), Path::new("some-other-missing-file"));
         fs::remove_dir_all(p).unwrap()
     }
 }

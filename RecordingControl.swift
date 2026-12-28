@@ -12,7 +12,7 @@ extension Recap {
     }
   }
   func toggle() {
-    guard !smoke, !transitioning, !confirming, Date().timeIntervalSince(lastToggle) > 0.6 else {
+    guard !smoke, !shuttingDown, !transitioning, !confirming, Date().timeIntervalSince(lastToggle) > 0.6 else {
       return
     }
     lastToggle = Date()
@@ -34,7 +34,8 @@ extension Recap {
     Task { @MainActor in
       defer {
         transitioning = false
-        if endedDuringStart && recorder != nil { stop() } else { refresh() }
+        if (endedDuringStart || shuttingDown) && recorder != nil { stop() } else { refresh() }
+        checkShutdown()
       }
       if !UserDefaults.standard.bool(forKey: "consent") {
         guard
@@ -45,10 +46,13 @@ extension Recap {
         else { return }
         UserDefaults.standard.set(true, forKey: "consent")
       }
+      guard !shuttingDown else { return }
       guard await AVCaptureDevice.requestAccess(for: .audio) else {
+        if shuttingDown { return }
         need("Microphone", tr(.allowMic))
         return
       }
+      guard !shuttingDown else { return }
       guard AVCaptureDevice.default(for: .audio) != nil else {
         alert(tr(.noMic), tr(.connectMic))
         return
@@ -58,12 +62,14 @@ extension Recap {
         content = try await SCShareableContent.excludingDesktopWindows(
           true, onScreenWindowsOnly: true)
       } catch {
+        if shuttingDown { return }
         need(
           "ScreenCapture",
           tr(.allowSystem, error.localizedDescription)
         )
         return
       }
+      guard !shuttingDown else { return }
       guard
         let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() })
           ?? content.displays.first
@@ -76,7 +82,7 @@ extension Recap {
         observe(r)
         refresh()
         try await r.begin(display)
-        if endedDuringStart { return }
+        if endedDuringStart || shuttingDown { return }
         activity = ProcessInfo.processInfo.beginActivity(
           options: [.userInitiated, .idleSystemSleepDisabled], reason: tr(.activity))
       } catch {
@@ -87,9 +93,9 @@ extension Recap {
           recorder = nil
         }
         lastFailure = message
-        alert(
-          tr(.startFailed),
-          message + tr(.checkAccess))
+        if !shuttingDown {
+          alert(tr(.startFailed), message + tr(.checkAccess))
+        }
       }
     }
   }
@@ -116,10 +122,10 @@ extension Recap {
       store.enqueue(r.folder)
       if let failure {
         lastFailure = failure
-        alert(tr(.interrupted), failure + tr(.saved))
+        if !shuttingDown { alert(tr(.interrupted), failure + tr(.saved)) }
       }
-      if exitAfterStop { NSApp.reply(toApplicationShouldTerminate: true) }
       refresh()
+      checkShutdown()
     }
   }
   // Called twice a second while recording. Stop in time to save what there is.

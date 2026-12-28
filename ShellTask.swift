@@ -6,6 +6,7 @@ final class ShellTask {
   let pid: pid_t
   private let lock = NSLock()
   private var running = true
+  private var stopping = false
 
   private static func symbol<T>(_ name: String, _ type: T.Type) -> T? {
     // RTLD_DEFAULT. The function has no public header, although browsers use it too.
@@ -62,14 +63,37 @@ final class ShellTask {
       var status: Int32 = 0
       // Wait without reaping first, so that terminate() never signals a reused number.
       var info = siginfo_t()
-      while waitid(P_PID, id_t(child), &info, WEXITED | WNOWAIT) != 0 && errno == EINTR {}
-      lock.withLock {
+      var waited: Int32
+      repeat { waited = waitid(P_PID, id_t(child), &info, WEXITED | WNOWAIT) }
+      while waited != 0 && errno == EINTR
+      let code: Int32 = lock.withLock {
         running = false
-        while waitpid(child, &status, 0) < 0 && errno == EINTR {}
+        guard waited == 0 else { return 1 }
+        // During cancellation, the unreaped leader still reserves the process
+        // group ID. Signal its remaining members before that ID can be reused.
+        if stopping { kill(-child, SIGKILL) }
+        var reaped: pid_t
+        repeat { reaped = waitpid(child, &status, 0) } while reaped < 0 && errno == EINTR
+        guard reaped == child else { return 1 }
+        if stopping { return 128 + SIGTERM }
+        let signal = status & 0x7f
+        return signal == 0 ? (status >> 8) & 0xff : 128 + signal
       }
-      let signal = status & 0x7f
-      done(signal == 0 ? (status >> 8) & 0xff : 128 + signal)
+      done(code)
     }
   }
-  func terminate() { lock.withLock { if running { kill(-pid, SIGTERM) } } }
+  func terminate() {
+    let requested = lock.withLock {
+      guard running, !stopping else { return false }
+      stopping = true
+      kill(-pid, SIGTERM)
+      return true
+    }
+    guard requested else { return }
+    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { [self] in
+      lock.withLock {
+        if running { kill(-pid, SIGKILL) }
+      }
+    }
+  }
 }

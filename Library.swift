@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 let fm = FileManager.default
 extension URL {
@@ -54,7 +55,73 @@ enum Disk {
 }
 
 final class Library {
+  struct Selection: Codable, Equatable {
+    let model: String
+    let speakers: Bool
+  }
   let calls: URL
+  var verifiedModels: [SpeechModel] = []
+  var modelsChecked = false
+  var shuttingDown = false
+  var onShutdownReady: (() -> Void)?
+  var root: URL { calls.deletingLastPathComponent() }
+  private func verifiedPath(_ spec: SpeechModel) -> URL? {
+    let url = root.child("Models").child(spec.filename)
+    guard verifiedModels.contains(spec), let attrs = try? fm.attributesOfItem(atPath: url.path),
+      attrs[.type] as? FileAttributeType == .typeRegular else { return nil }
+    return url
+  }
+  var selection: Selection? {
+    guard let model, let spec = SpeechModel.catalog.first(where: { verifiedPath($0)?.path == model.path })
+    else { return nil }
+    return Selection(model: spec.slug, speakers: speakers != nil && speakers?.path == verifiedPath(.speakers)?.path)
+  }
+  private func selectionFile(_ dir: URL) -> URL {
+    dir.child(dir.child(".again").exists ? ".again" : ".selection")
+  }
+  private func selectionFor(_ dir: URL) throws -> Selection? {
+    let marker = selectionFile(dir)
+    guard marker.exists else { return nil }
+    let data = try Data(contentsOf: marker)
+    if data.isEmpty && marker.lastPathComponent == ".again" { return nil }
+    return try JSONDecoder().decode(Selection.self, from: data)
+  }
+  private func pin(_ dir: URL, _ selected: Selection) throws {
+    try JSONEncoder().encode(selected).write(to: selectionFile(dir), options: .atomic)
+  }
+  func runnable(_ dir: URL) -> Bool {
+    // Invalid metadata is handled as an error by runNext, never as a path.
+    do {
+      guard let selected = try selectionFor(dir) ?? selection else { return false }
+      guard let spec = SpeechModel.catalog.first(where: { $0.slug == selected.model }) else { return true }
+      return modelsChecked || (verifiedPath(spec) != nil && (!selected.speakers || verifiedPath(.speakers) != nil))
+    } catch { return true }
+  }
+  func busy(_ dir: URL) -> Bool { current == dir || pending.contains(dir) }
+  func updateLatest(removing dir: URL, _ remove: () throws -> Void) throws {
+    let lock = open(root.child(".latest.lock").path, O_WRONLY | O_CREAT | O_NOFOLLOW, 0o600)
+    guard lock >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    defer { close(lock) }
+    guard flock(lock, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    let link = root.child("latest.md")
+    let old = try? fm.destinationOfSymbolicLink(atPath: link.path)
+    // Only touch our symbolic link. Preserve an unrelated ordinary file.
+    let target = "Calls/" + dir.lastPathComponent + "/transcript.md"
+    let parts = old?.split(separator: "/", omittingEmptySubsequences: false)
+    let ours = parts.map {
+      $0.count == 3 && $0[0] == "Calls" && !$0[1].isEmpty && !$0[1].hasPrefix(".")
+        && $0[2] == "transcript.md"
+    } ?? false
+    let needsRepair = ours && (old == target || !link.exists)
+    try remove()
+    guard needsRepair else { return }
+    if let previous = all.first(where: { $0 != dir && $0.transcript.exists }) {
+      let tmp = root.child(".latest-" + UUID().uuidString)
+      defer { try? fm.removeItem(at: tmp) }
+      try fm.createSymbolicLink(atPath: tmp.path, withDestinationPath: "Calls/" + previous.lastPathComponent + "/transcript.md")
+      if rename(tmp.path, link.path) != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    } else { try fm.removeItem(at: link) }
+  }
   let core = Bundle.main.bundleURL.child("Contents/MacOS/recap-core")
   var model: URL?
   var speakers: URL?
@@ -73,7 +140,9 @@ final class Library {
     // same root used by newCall, so an active recording never enters history.
     return urls.map { calls.appendingPathComponent($0.lastPathComponent, isDirectory: true) }.filter
     {
-      $0.child("date.txt").exists && $0.child("mic.wav").exists && $0.child("system.wav").exists
+      guard let attributes = try? fm.attributesOfItem(atPath: $0.path),
+        attributes[.type] as? FileAttributeType == .typeDirectory else { return false }
+      return $0.child("date.txt").exists && $0.child("mic.wav").exists && $0.child("system.wav").exists
     }.sorted { $0.lastPathComponent > $1.lastPathComponent }
   }
   func prepare() throws {
@@ -82,7 +151,7 @@ final class Library {
   }
   func recover() {
     for dir in all.reversed() 
-    where dir.child(".again").exists
+    where dir.child(".again").exists || dir.child(".selection").exists
       || (!dir.transcript.exists && !dir.child("error.txt").exists)
     {
       enqueue(dir)
@@ -103,10 +172,15 @@ final class Library {
   // Transcribe a finished recording with the selected model. The old text may have
   // been edited, so it stays beside the new one. The marker survives a restart.
   func redo(_ dir: URL) throws {
-    guard current != dir, !pending.contains(dir) else { return }
+    guard !shuttingDown, !busy(dir), let selected = selection else { return }
     let copy = dir.unused("transcript · " + (dir.transcriptModel ?? "old"))
     try fm.copyItem(at: dir.transcript, to: copy)
-    try Data().write(to: dir.child(".again"))
+    do {
+      try JSONEncoder().encode(selected).write(to: dir.child(".again"), options: .atomic)
+    } catch {
+      try? fm.removeItem(at: copy)
+      throw error
+    }
     enqueue(dir)
   }
   // Only the marked line is meant for people. The rest is a log of the native library.
@@ -115,19 +189,50 @@ final class Library {
     let line = log.split(separator: "\n").last { $0.hasPrefix(mark) }
     return line.map { String($0.dropFirst(mark.count)) } ?? tr(.transcriptionFailed)
   }
+  func retry(_ dir: URL) throws {
+    guard !shuttingDown, !busy(dir) else { return }
+    let problem = dir.child("error.txt")
+    // Removing the previous failure makes the retry recoverable even before
+    // a verified transcription model has been selected.
+    if problem.exists { try fm.removeItem(at: problem) }
+    enqueue(dir)
+  }
   func enqueue(_ dir: URL) {
-    guard current != dir, !pending.contains(dir) else { return }
+    guard !busy(dir) else { return }
     pending.append(dir)
     runNext()
   }
   func runNext() {
-    guard current == nil, !pending.isEmpty, let model else {
+    // Pin waiting work as soon as the first verified selection is available,
+    // even if another worker has not finished yet.
+    if let selected = selection {
+      for dir in pending {
+        do {
+          if try selectionFor(dir) == nil { try pin(dir, selected) }
+        } catch { self.error?(error.localizedDescription) }
+      }
+    }
+    guard !shuttingDown, current == nil, let index = pending.firstIndex(where: runnable) else {
       changed?()
       return
     }
-    let dir = pending.removeFirst()
+    let dir = pending.remove(at: index)
     current = dir
     ready = false
+    let model: URL
+    let speakerModel: URL?
+    do {
+      guard let selected = try selectionFor(dir) ?? selection,
+        let spec = SpeechModel.catalog.first(where: { $0.slug == selected.model }),
+        let path = verifiedPath(spec), !selected.speakers || verifiedPath(.speakers) != nil
+      else { throw ModelError.reason(tr(.missing)) }
+      try pin(dir, selected)
+      model = path
+      speakerModel = selected.speakers ? verifiedPath(.speakers) : nil
+    } catch {
+      complete(dir, error.localizedDescription)
+      return
+    }
     try? fm.removeItem(at: dir.child("error.txt"))
     let p = Process()
     p.executableURL = core
@@ -135,7 +240,7 @@ final class Library {
     var environment = ProcessInfo.processInfo.environment
     environment["RECAP_LANGUAGE"] = UI.current.rawValue
     environment["RECAP_DATE"] = dir.title
-    environment["RECAP_SPEAKERS"] = speakers?.path
+    environment["RECAP_SPEAKERS"] = speakerModel?.path
     p.environment = environment
     p.qualityOfService = .utility
     let err = Pipe()
@@ -150,22 +255,31 @@ final class Library {
     DispatchQueue.global(qos: .utility).async {
       let data = err.fileHandleForReading.readDataToEndOfFile()
       p.waitUntilExit()
-      var message: String?
-      if p.terminationStatus != 0 || !dir.transcript.exists {
-        let log = String(decoding: data.suffix(65536), as: UTF8.self)
-        message = Self.problem(log)
-        let end = "\nexit \(p.terminationStatus), reason \(p.terminationReason.rawValue)\n"
-        try? (log + end).write(to: dir.child("worker.log"), atomically: true, encoding: .utf8)
-      } else {
-        try? fm.removeItem(at: dir.child("worker.log"))
+      let log = String(decoding: data.suffix(65536), as: UTF8.self)
+      DispatchQueue.main.async {
+        var message: String?
+        if !self.shuttingDown {
+          if p.terminationStatus != 0 || !dir.transcript.exists {
+            message = Self.problem(log)
+            let end = "\nexit \(p.terminationStatus), reason \(p.terminationReason.rawValue)\n"
+            try? (log + end).write(to: dir.child("worker.log"), atomically: true, encoding: .utf8)
+          } else {
+            try? fm.removeItem(at: dir.child("worker.log"))
+          }
+        }
+        self.complete(dir, message)
       }
-      DispatchQueue.main.async { self.complete(dir, message) }
     }
   }
   private func complete(_ dir: URL, _ message: String?) {
     current = nil
     task = nil
+    if shuttingDown {
+      onShutdownReady?()
+      return
+    }
     try? fm.removeItem(at: dir.child(".again"))
+    try? fm.removeItem(at: dir.child(".selection"))
     if let message {
       try? message.write(to: dir.child("error.txt"), atomically: true, encoding: .utf8)
       error?(message)

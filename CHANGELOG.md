@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- `install.sh` puts a build into Applications. It refuses throwaway builds and never replaces a running Recap.
+- The echo filter keeps a phrase that differs in a negation, number, date or name, and short replies that are not simultaneous.
+- A new microphone gets its own retry budget when the default input changes.
+- Queued retranscriptions remember the model and speaker setting across restarts.
+- Quitting waits for recording and analysis cleanup, and a restart of the Mac continues afterwards. New transcription work waits until the next launch.
+- Recap protects recordings during command analysis and updates latest.md when a recording moves to the Trash.
+
 ## 0.4.0
 
 - The recording follows the default microphone when it changes during a call. Not yet tested on a live call.

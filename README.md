@@ -9,7 +9,7 @@ Recap is a macOS menu bar app that records a call and transcribes it on your Mac
 ## Features
 
 - **Local transcription.** Parakeet models run on the Mac. The network is used only to download a model, after you confirm.
-- **Two tracks.** The transcript separates you from everyone else, with timestamps. If the microphone picks up your speakers, the repeats are removed from the text.
+- **Two tracks.** The transcript separates you from everyone else, with timestamps. If the microphone picks up your speakers, the repeats move to a separate file. A phrase stays if it differs in a negation, number, date or name (Russian and English).
 - **Speaker numbers (experimental).** An optional model tells up to four other voices apart. It can merge similar voices.
 - **Recovery.** Audio goes straight to disk. After a crash, Recap transcribes what was saved.
 - **Analysis where you want it.** Codex, Claude Code, ChatGPT or your own command, such as a local model.
@@ -32,7 +32,7 @@ There is no notarized download yet, so build the app yourself:
 
 `signing.sh setup` runs once per Mac. It creates a local certificate in your login keychain, so macOS keeps the app's permissions between builds. To skip it for a one-off build, run `RECAP_ADHOC=1 ./build.sh`.
 
-Move `build/Recap.app` to Applications and open it.
+To put the build into Applications, quit Recap and run `./install.sh`. Building alone never changes the installed app.
 
 ## Use
 
@@ -54,7 +54,7 @@ Recordings stay in `~/Library/Application Support/Recap/Calls/` until you delete
 | ChatGPT | The whole transcript, through the clipboard | You paste and send it |
 | Your command | The whole transcript, on standard input | As soon as you choose to analyze |
 
-Your command also gets the file path in `RECAP_TRANSCRIPT`. Its output is saved as `analysis.md` beside the recording. The command does not inherit Recap's microphone and screen recording permissions.
+Your command also gets the file path in `RECAP_TRANSCRIPT`. Its output is saved as `analysis.md` beside the recording. Recap requests separate macOS permission handling for the command. This requires an undocumented system function. If unavailable, Recap refuses to start the command. The command still runs as your user and can read files or access the network. Only use commands you trust.
 
 ## Tests
 

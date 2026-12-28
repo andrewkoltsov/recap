@@ -7,6 +7,7 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let models: ModelMenu
   let analysis: AnalysisSettings
   var analysisTask: ShellTask?
+  var analysisFolder: URL?
   let menu = NSMenu()
   var status: NSStatusItem!
   var shortcut: Hotkey?
@@ -23,7 +24,8 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var timer: Timer?
   var activity: NSObjectProtocol?
   var confirming = false
-  var exitAfterStop = false
+  private var shutdownReply: (() -> Void)?
+  var shuttingDown: Bool { store.shuttingDown }
   var lastToggle = Date.distantPast
   var diskCheckedAt = Date.distantPast
   var diskLow = false
@@ -73,6 +75,7 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
       Task { @MainActor in
         await self.stopSmoke()
         await self.commandSmoke()
+        await self.shutdownSmoke()
         self.runSmoke()
       }
       return
@@ -82,6 +85,7 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
       self, selector: #selector(sleeping), name: NSWorkspace.willSleepNotification, object: nil)
     do {
       try store.prepare()
+      Analysis.cleanAbandoned(root: store.calls.deletingLastPathComponent())
       models.prepare()
       store.recover()
     } catch { lastFailure = error.localizedDescription }
@@ -102,10 +106,10 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
   // application menu obscures the item. Never toggle recording here.
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    guard !smoke, !confirming, let status else { return false }
+    guard !smoke, !confirming, !shuttingDown, let status else { return false }
     status.isVisible = true
     DispatchQueue.main.async { [weak self] in
-      guard let self, !self.confirming, let screen = NSScreen.main else { return }
+      guard let self, !self.confirming, !self.shuttingDown, let screen = NSScreen.main else { return }
       let area = screen.visibleFrame
       let x = self.status.button?.window?.frame.midX ?? area.maxX
       let edge = screen.auxiliaryTopRightArea?.minX ?? area.minX
@@ -146,20 +150,38 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    if transitioning { return .terminateCancel }
-    if recorder != nil {
-      if !alert(
-        tr(.quitTitle), tr(.resume),
-        [tr(.stopQuit), tr(.cancel)])
-      {
-        return .terminateCancel
-      }
-      exitAfterStop = true
-      stop()
-      return .terminateLater
+    if shuttingDown { return .terminateLater }
+    if confirming { return .terminateCancel }
+    if !transitioning && recorder == nil && store.task == nil && store.current == nil
+      && analysisTask == nil { return .terminateNow }
+    if recorder != nil || transitioning {
+      confirming = true
+      let confirmed = alert(tr(.quitTitle), tr(.resume), [tr(.stopQuit), tr(.cancel)])
+      confirming = false
+      guard confirmed else { return .terminateCancel }
     }
-    if let task = store.task, task.isRunning { task.terminate() }
+    // Answering "later" instead of "cancel" lets a restart or logout of the Mac continue.
+    beginShutdown { sender.reply(toApplicationShouldTerminate: true) }
+    return .terminateLater
+  }
+
+  func beginShutdown(reply: @escaping () -> Void) {
+    guard !shuttingDown else { return }
+    shutdownReply = reply
+    store.onShutdownReady = { [weak self] in self?.checkShutdown() }
+    store.shuttingDown = true
+    if let worker = store.task, worker.isRunning { worker.terminate() }
     analysisTask?.terminate()
-    return .terminateNow
+    if recorder != nil && !transitioning { stop() }
+    // Reply after applicationShouldTerminate has returned, even if already idle.
+    DispatchQueue.main.async { self.checkShutdown() }
+  }
+
+  func checkShutdown() {
+    guard shuttingDown, !transitioning, recorder == nil, store.task == nil,
+      store.current == nil, analysisTask == nil, let reply = shutdownReply
+    else { return }
+    shutdownReply = nil
+    DispatchQueue.main.async { reply() }
   }
 }
