@@ -415,6 +415,18 @@ extension Recap {
       {
         precondition(menu.item(withTitle: name)?.isEnabled == true, name)
       }
+      // build.sh derives the build number from the version: 1.2.3 is 10203.
+      let numbers = appVersion.split(separator: ".").compactMap { Int($0) }
+      precondition(numbers.count == 3)
+      precondition(appBuild == String(numbers[0] * 10000 + numbers[1] * 100 + numbers[2]))
+      let versionTitle =
+        ru
+        ? "Recap · Версия \(appVersion) (сборка \(appBuild))"
+        : "Recap · Version \(appVersion) (build \(appBuild))"
+      let helpMenu = menu.item(withTitle: tr(.privacy))!.submenu!
+      precondition(helpMenu.item(withTitle: tr(.about))?.action != nil)
+      let versionItem = helpMenu.item(withTitle: versionTitle)
+      precondition(versionItem != nil && versionItem?.action == nil, versionTitle)
       let echoTitle = ru ? "Подавление эха" : "Echo suppression"
       precondition(menu.item(withTitle: echoTitle)?.state == .off)
       let echoHint =

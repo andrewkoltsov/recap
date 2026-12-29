@@ -147,6 +147,7 @@ enum Phrase: CaseIterable {
   case mic
   case systemAudio
   case about
+  case version
   case help
   case privacy
   case quit
@@ -359,6 +360,8 @@ enum Phrase: CaseIterable {
     case .mic: return ("Microphone", "Микрофон")
     case .systemAudio: return ("Screen & System Audio", "Экран и системный звук")
     case .about: return ("How Recap Works", "Как работает Recap")
+    case .version:
+      return ("Recap · Version {0} (build {1})", "Recap · Версия {0} (сборка {1})")
     case .help:
       return (
         "To stop, click the waveform with the red dot and choose Stop Recording. Press ⇧⌥⌘R to start or stop. Ask everyone’s permission first. Recap records your microphone independently of Zoom and Slack, along with audio from all apps. Headphones help prevent echo.\n\nFiles stay on your Mac until you delete them. Choose where transcripts go under Analysis. Codex and Claude Code get a draft with a file path. The ChatGPT option copies the whole text. Your own command receives it as soon as you start the analysis.",

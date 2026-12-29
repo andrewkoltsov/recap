@@ -1,4 +1,4 @@
-recap-core v0.5.1 (.)
+recap-core v0.5.2 (.)
 └── transcribe-cpp v0.6.0
     ├── log v0.4.35
     ├── thiserror v2.0.24

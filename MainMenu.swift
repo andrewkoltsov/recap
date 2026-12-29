@@ -30,6 +30,9 @@ extension NSMenu {
 var appVersion: String {
   Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 }
+var appBuild: String {
+  Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+}
 
 // The menu is rebuilt every time it opens.
 extension Recap {
@@ -202,10 +205,11 @@ extension Recap {
     help.divider()
     help.row(tr(.about), "questionmark.circle") {
       self.alert(
-        "Recap " + appVersion,
+        tr(.version, appVersion, appBuild),
         tr(.help)
       )
     }
+    help.row(tr(.version, appVersion, appBuild))
     menu.row(tr(.privacy), "gearshape").submenu = help
     menu.row(tr(.quit), "power") { NSApp.terminate(nil) }
     refresh()

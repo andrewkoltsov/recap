@@ -1,9 +1,59 @@
 # Private notes, never published
 /discussions/
 
-# Build output
+# Build output and archives
 /target/
 /build/
+__pycache__/
+*.app/
+*.dSYM/
+*.xcarchive/
+*.zip
+*.dmg
+*.pkg
+*.tar.gz
+
+# Recordings, transcripts and models. Never commit a real conversation.
+Calls/
+.parts/
+/Models/
+/AnalysisTemporary/
+*.wav
+*.aif
+*.aiff
+*.aac
+*.flac
+*.m4a
+*.mp3
+*.caf
+*.mp4
+*.mov
+*.gguf
+*.partial
+transcript.md
+transcript · *.md
+analysis.md
+analysis [0-9]*.md
+echo.md
+latest.md
+no-speech.md
+worker.log
+error.txt
+
+# Secrets and signing material
+.env
+.env.*
+credentials.json
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.keychain
+*.keychain-db
+*.mobileprovision
+*.provisionprofile
 
 # macOS and local tools
 .DS_Store

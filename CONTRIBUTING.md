@@ -1,0 +1,38 @@
+# Contributing
+
+Bug reports, ideas and small, focused pull requests are welcome. For a larger change, open an issue first.
+
+**Never share recordings, transcripts or recording folders**, even your own. Use synthetic speech or made-up text. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+
+## Check your change
+
+You need the build tools listed in the [README](README.md#requirements), rustfmt, Clippy and Python 3.11 or later.
+
+```bash
+bash ci.sh
+```
+
+CI runs the same script with Rust 1.86.0. It downloads Rust packages, but no models. It replaces the contents of `build/` with a throwaway build that `install.sh` refuses, so run `./build.sh` again before installing.
+
+If you change transcription, also run `./test.sh` with an installed model. See [Tests](README.md#tests).
+
+## Update the pictures
+
+If you change the menu or the icon, redraw the pictures in `docs/`:
+
+```bash
+mkdir -p build
+swiftc Indicator.swift Language.swift DocsPreview.swift -o build/docs-preview && build/docs-preview docs
+```
+
+This writes `recap.png`, `recap-ru.png` and `social.png`. They are synthetic previews with made-up content. Do not replace them with screenshots of real conversations.
+
+## Keep in mind
+
+- Interface text needs both English and Russian, in `Language.swift`.
+- `src/echo.rs` is not formatted with rustfmt. Do not reformat it. `cargo fmt` would, so format other files with `rustfmt --edition 2021 <src/FILE.rs`, which prints the result.
+- The version is set in `Cargo.toml`, and `Cargo.lock` must match.
+- Avoid new dependencies. If one is needed, explain why and update the license inventory with `audit.py`.
+- If a change affects what is stored, copied or sent, update [PRIVACY.md](PRIVACY.md).
+
+Contributions are accepted under the [MIT License](LICENSE).

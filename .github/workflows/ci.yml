@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Apple Silicon. build.sh refuses other architectures.
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Select Rust 1.86.0
+        run: |
+          rustup toolchain install 1.86.0 --profile minimal --component rustfmt --component clippy
+          rustup default 1.86.0
+      - name: Select Python 3.11 or later
+        # audit.py needs tomllib. Uses only what is already installed on the runner.
+        run: |
+          if python3 -c 'import tomllib' 2>/dev/null; then
+            python3 --version
+            exit 0
+          fi
+          for version in 3.14 3.13 3.12; do
+            python="$(brew --prefix)/bin/python$version"
+            if [[ -x "$python" ]] && "$python" -c 'import tomllib'; then
+              "$python" --version
+              mkdir -p "$RUNNER_TEMP/python"
+              ln -sf "$python" "$RUNNER_TEMP/python/python3"
+              echo "$RUNNER_TEMP/python" >> "$GITHUB_PATH"
+              exit 0
+            fi
+          done
+          echo "::error::No preinstalled Python 3.11 or later was found."
+          exit 1
+      - name: Check
+        run: bash ci.sh

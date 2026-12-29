@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2
+
+- The version and build number are shown under **Permissions & Help** and in **How Recap Works**, in English and Russian.
+- New `ci.sh` runs the formatting, lint, build, test and license inventory checks that need no model. It has passed locally. A GitHub Actions workflow is set up to use the same script but has not been verified on GitHub.
+- Added a privacy description, security reporting instructions, a contributing guide, and issue and pull request templates. The README and the Russian guide are revised.
+- Added an English guide. The license audit and the older changelog entries are now in English.
+- `.gitignore` also covers recordings, transcripts, models and signing keys.
+- Recording, transcription and third-party dependencies are unchanged.
+
 ## 0.5.1
 
 - Echo suppression is now a checkbox in the menu and is off by default. The choice is saved and applies to every new transcription, retries and Transcribe Again included. Cached words are reused, and an old echo.md is removed when the setting is off. The audio is never changed.
@@ -31,40 +40,40 @@
 - Experimental and optional: other speakers are numbered by voice. It needs a separate 133 MiB model.
 - Recap's own code is under the MIT License.
 
-## Earlier versions (in Russian)
+## Earlier versions
 
-### Исправление в 0.3.5
+### Fix in 0.3.5
 
-Значок записи больше не мигает рядом с выемкой. Системный индикатор захвата встаёт слева от Recap, если помещаются оба, иначе справа, и тогда места для Recap становится меньше. В 0.3.4 из-за этого таймер появлялся и пропадал каждую секунду. Теперь Recap заранее оставляет место под индикатор и не возвращает таймер, пока места не станет заметно больше. Тест меню проверяет это на модели строки меню.
+The recording icon no longer flickers next to the notch. The macOS capture indicator sits to the left of Recap if both fit, and otherwise to the right, which leaves Recap less room. In 0.3.4 this made the timer appear and disappear every second. Recap now reserves space for the indicator and does not bring the timer back until there is noticeably more room. The menu test checks this on a model of the menu bar.
 
-### Изменения в 0.3.4
+### Changes in 0.3.4
 
-Волна видна всегда, состояние показывает кружок поверх неё. Красный — запись, зелёный — расшифровка готова, оранжевый — ошибка, серый — запуск или завершение записи. Таймер показывается, только если помещается. Без него значок записи занимает столько же места, сколько обычная волна. Recap проверяет, показала ли macOS значок на самом деле, и убирает таймер, если система скрыла значок рядом с выемкой. В пункте меню «Остановить запись» снова виден белый квадрат в красном круге.
+The waveform is always visible, and a dot on top of it shows the state: red for recording, green for a finished transcript, orange for an error, gray while a recording starts or stops. The timer is shown only if it fits. Without it, the recording icon is as wide as the normal waveform. Recap checks whether macOS has actually shown the icon and drops the timer if the system has hidden the icon near the notch. The Stop Recording menu item again shows a white square in a red circle.
 
-### Изменение в 0.3.3
+### Change in 0.3.3
 
-Во время записи macOS добавляет в строку меню свой индикатор. На Mac с выемкой он сдвигал широкий значок Recap, и система скрывала его целиком. Теперь Recap измеряет место от правого края значка до выемки и выбирает самый полный вид, который помещается: волна, точка и таймер, затем точка и таймер, затем одна точка. Вид меняется, только когда позиция устоялась. Предупреждение об отсутствии звука видно во всех вариантах. Если справа слишком много других значков, macOS может скрыть и одну точку. Тогда передвиньте Recap правее, удерживая ⌘.
+macOS adds its own indicator to the menu bar during a recording. On a Mac with a notch it pushed the wide Recap icon aside, and the system hid the icon completely. Recap now measures the space from the right edge of the icon to the notch and picks the fullest view that fits: waveform, dot and timer, then dot and timer, then the dot alone. The view changes only after the position has settled. The missing audio warning is visible in every view. If there are too many other icons on the right, macOS may hide even the dot. In that case, hold ⌘ and drag Recap further right.
 
-### Изменение в 0.3.2
+### Change in 0.3.2
 
-До 0.3.1 включительно подпись ad hoc менялась с каждой сборкой. macOS считала новую сборку другим приложением и снова просила доступ, хотя переключатель в настройках был включён. Теперь все сборки подписаны одним локальным сертификатом. При переходе на 0.3.2 доступ нужно выдать ещё раз. Завершите старую версию, удалите Recap кнопкой «−» в разделе «Запись экрана и системного звука», затем откройте 0.3.2, начните запись и разрешите доступ. Функции приложения не менялись.
+Up to and including 0.3.1, the ad hoc signature changed with every build. macOS treated each new build as a different app and asked for access again, even though the switch in Settings was on. All builds are now signed with one local certificate. Moving to 0.3.2 requires granting access once more: quit the old version, remove Recap with the “−” button under Screen & System Audio Recording, then open 0.3.2, start a recording and allow access. App features did not change.
 
-### Исправление в 0.3.1
+### Fix in 0.3.1
 
-При проверке версии 0.3 macOS запомнила скрытое состояние тестового значка для обычного запуска. В 0.3.1 рабочий и тестовый значки используют разные имена для сохранения состояния. При обычном запуске Recap явно включает показ значка. В версии 0.3.1 повторно проверены тестовое меню, обработка остановки и восстановление видимости при обычном запуске на Mac с выемкой экрана.
+While version 0.3 was being tested, macOS remembered the hidden state of the test icon and applied it to normal launches. In 0.3.1 the regular and test icons save their state under different names, and Recap explicitly shows the icon on a normal launch. The test menu, stop handling and restored visibility on a normal launch were checked again in 0.3.1 on a Mac with a notch.
 
-### Проверено в 0.3
+### Tested in 0.3
 
-В изолированном тесте AppKit проверены первый пункт меню, его действие, подписи для VoiceOver и подсказки, смена языка, размеры кнопки, режим без анимации, предупреждение при отсутствии аудио и исчезновение точки после остановки. Тест использует скрытую кнопку и проверяет комбинацию в меню без регистрации глобальных клавиш. Preview.swift рисует две темы нативным кодом индикатора.
+An isolated AppKit test covered the first menu item and its action, VoiceOver labels and tooltips, language switching, button sizes, the mode without animation, the missing audio warning, and the dot disappearing after a stop. The test uses a hidden button and checks the shortcut in the menu without registering global keys. Preview.swift draws both themes with the native indicator code.
 
-StopTests.swift имитирует обычную и внешнюю остановку, повторные уведомления и ошибки. Только userStopped в домене ScreenCaptureKit считается штатной внешней остановкой. Тест проверяет закрытие WAV и число вызовов stopCapture. Тест AppKit отдельно проверяет очередь и индикацию ошибки. test.sh передаёт синтетическое аудио через преобразователь и имитирует внешнюю остановку перед распознаванием. Захват реального звука и действия через системный индикатор macOS в этих тестах не выполняются.
+StopTests.swift simulates normal and external stops, repeated notifications and errors. Only userStopped in the ScreenCaptureKit domain counts as a normal external stop. The test checks that the WAV files are closed and counts the stopCapture calls. The AppKit test separately checks the queue and the error indicator. test.sh passes synthetic audio through the converter and simulates an external stop before recognition. These tests do not capture real audio or operate the macOS system indicator.
 
-Тест меню использует временный профиль, переключает системный, английский и русский режимы, повторно читает выбор с диска и проверяет даты истории, ошибки, меню моделей, подсказки записи и инструкции Codex. Для имитации состояния записи создаются пустые дорожки без запуска захвата. test.sh отдельно проверяет заголовки, обе метки источников, совпадение текста смешанной речи и сообщения Rust на двух языках. Для теста на обеих моделях запустите обе команды test.sh из раздела выше. В приложении выбор языка оформления передаётся дочернему процессу через RECAP_LANGUAGE и не передаётся в распознавание.
+The menu test uses a temporary profile, switches between the System, English and Russian settings, rereads the choice from disk, and checks history dates, errors, the model menu, recording tooltips and Codex instructions. It simulates a recording with empty tracks and does not start a capture. test.sh separately checks the headings, both source labels, matching text for mixed speech, and Rust messages in both languages. Testing both models requires running test.sh once for each. The app passes the interface language to the child process in RECAP_LANGUAGE. It is not passed to speech recognition.
 
-В версии 0.3 повторно проверены отказы при ошибках размера и SHA-256, очередь восстановления, переключение моделей и синтетическая речь на ранее полученных проверенных GGUF. Большие файлы заново не скачивались.
+Version 0.3 also rechecked rejection of files with a wrong size or SHA-256, the recovery queue, model switching, and synthetic speech on previously obtained, verified GGUF files. The large files were not downloaded again.
 
-### Загрузки и распознавание в 0.1
+### Downloads and recognition in 0.1
 
-В отдельном профиле успешно прошли импорт Ultra, полная HTTPS-загрузка v3 с проверкой SHA-256, отмена передачи, отказы при неверном размере и хеше, повторное открытие и переключение. Для Ultra сверены адрес, заголовки сервера и локальный файл, повторной полной загрузки не было. Обе модели офлайн распознали RU, EN, PL и смешанную фразу. Ultra выдала «Давай проверим pull request и запустим integration tests перед релизом». V3 написала «Integration Tests» с заглавных букв.
+The following passed in a separate profile: importing Ultra, a full HTTPS download of v3 with SHA-256 verification, canceling a transfer, rejection of a wrong size and hash, reopening, and switching models. For Ultra, the address, server headers and local file were compared, without another full download. Both models recognized RU, EN, PL and a mixed phrase offline. Ultra returned «Давай проверим pull request и запустим integration tests перед релизом» (“Let's check the pull request and run the integration tests before the release”). V3 capitalized “Integration Tests”.
 
-Проверены меню, регистрация ⇧⌥⌘R, синтетические буферы, обработка 41-секундного примера по частям и формирование URL черновика. Реальная запись, разрешения macOS, маршрутизация в наушники и открытие чата не тестировались.
+The menus, ⇧⌥⌘R registration, synthetic buffers, processing of a 41-second sample in parts, and draft URL creation were checked. Real recording, macOS permissions, routing to headphones and opening a chat were not tested.
