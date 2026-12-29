@@ -23,7 +23,7 @@ extension Recap {
         r.backendDidStop(event)
         r.backendDidStop(event)
       }
-      for _ in 0..<200 where recorder != nil { try! await Task.sleep(nanoseconds: 10_000_000) }
+      for _ in 0..<1000 where recorder != nil { try! await Task.sleep(nanoseconds: 10_000_000) }
       precondition(recorder == nil && !transitioning && store.pending == [dir])
       precondition(stopCalls == (code == 0 ? 1 : 0))
       precondition(!indicator.pulsing && indicator.superview == nil && timer == nil)
@@ -185,9 +185,16 @@ extension Recap {
     }
     unsetenv("ZDOTDIR")
     precondition(ShellTask.responsible(for: task.pid) == task.pid, "permissions are inherited")
-    try! await Task.sleep(nanoseconds: 1_000_000_000)
+    // Stop it only after the shell has started and written its line.
+    let scratch = Analysis.scratch(root: store.root)
+    let started = {
+      (try? fm.contentsOfDirectory(at: scratch, includingPropertiesForKeys: nil))?.contains {
+        $0.child("log").value?.contains("]") == true
+      } == true
+    }
+    for _ in 0..<500 where !started() { try! await Task.sleep(nanoseconds: 20_000_000) }
     task.terminate()
-    for _ in 0..<100 where stopped == nil { try! await Task.sleep(nanoseconds: 20_000_000) }
+    for _ in 0..<500 where stopped == nil { try! await Task.sleep(nanoseconds: 20_000_000) }
     guard case .failure(let error)? = stopped else { preconditionFailure("not stopped") }
     precondition(error.localizedDescription.contains("[]"), error.localizedDescription)
     task.terminate()

@@ -55,6 +55,14 @@ import ScreenCaptureKit
     try await microphone(root)
   }
 
+  // Waits for a result instead of a fixed time: CI machines can be slow. The short pause
+  // afterwards would show an attempt too many.
+  static func settle(_ done: () -> Bool) async throws {
+    let limit = Date() + 10
+    while !done() && Date() < limit { try await Task.sleep(nanoseconds: 5_000_000) }
+    try await Task.sleep(nanoseconds: 100_000_000)
+  }
+
   // Simulates changes of the default input. No device is touched.
   static func microphone(_ root: URL) async throws {
     for (name, failures, expected, stuck) in [
@@ -78,7 +86,7 @@ import ScreenCaptureKit
       r.follow(nil)
       r.follow("b")
       r.follow("b")
-      try await Task.sleep(nanoseconds: 300_000_000)
+      try await settle { lock.withLock { used.count >= expected.count } && r.microphoneStuck == stuck }
       precondition(lock.withLock { used } == expected, "\(name) \(used)")
       precondition(r.microphoneStuck == stuck)
       try await r.stop()
@@ -104,14 +112,14 @@ import ScreenCaptureKit
           if id == "b" || n < 4 { throw Problem("busy") }
         })
       r.follow("b")
-      for _ in 0..<200 {
-        if lock.withLock({ used.count == 4 }) { break }
+      let limit = Date() + 10
+      while lock.withLock({ used.count < 4 }) && Date() < limit {
         try await Task.sleep(nanoseconds: 5_000_000)
       }
       precondition(lock.withLock { used.count == 4 })
       r.follow(target)
-      try await Task.sleep(nanoseconds: 600_000_000)
       let expected = Array(repeating: "b", count: 4) + Array(repeating: target, count: 4)
+      try await settle { lock.withLock { used.count >= expected.count } && !r.microphoneStuck }
       precondition(lock.withLock { used } == expected)
       precondition(!r.microphoneStuck)
       try await r.stop()
