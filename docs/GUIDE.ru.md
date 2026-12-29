@@ -8,9 +8,11 @@ Recap записывает разговор на две дорожки и рас
 
 ## Быстрый старт
 
-Готовой сборки для скачивания пока нет. Установите Apple Command Line Tools (`xcode-select --install`), [Rust](https://rustup.rs) 1.86 или новее и [CMake](https://cmake.org/download/). Затем откройте в терминале папку с исходным кодом и выполните:
+Готовой сборки для скачивания пока нет. Установите Apple Command Line Tools (`xcode-select --install`), [Rust](https://rustup.rs) 1.86 или новее и [CMake](https://cmake.org/download/). Затем выполните в терминале:
 
 ```bash
+git clone https://github.com/andrewkoltsov/recap.git
+cd recap
 ./signing.sh setup   # один раз на каждом Mac
 ./build.sh
 ./install.sh

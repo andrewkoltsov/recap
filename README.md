@@ -24,9 +24,11 @@ Recap is a macOS menu bar app that records a call and transcribes it on your Mac
 
 ## Quick start
 
-There is no ready-made download yet, so you build the app yourself. In a terminal, open the folder with the source code and run:
+There is no ready-made download yet, so you build the app yourself. In a terminal, run:
 
 ```bash
+git clone https://github.com/andrewkoltsov/recap.git
+cd recap
 ./signing.sh setup   # once per Mac
 ./build.sh
 ./install.sh

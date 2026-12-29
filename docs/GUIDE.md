@@ -15,9 +15,11 @@ You need:
 - Rust 1.86 or later
 - CMake
 
-In the source folder, create the local signing certificate. Do this once per Mac:
+Download the source and create the local signing certificate. Do this once per Mac:
 
 ```bash
+git clone https://github.com/andrewkoltsov/recap.git
+cd recap
 ./signing.sh setup
 ```
 

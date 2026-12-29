@@ -14,7 +14,7 @@ Third-party dependencies and their versions did not change. Only local echo supp
 
 ## Changes in 0.5.0
 
-Third-party dependencies and model sources did not change in this local build. The package inventory and notices were checked with audit.py. The full legal audit was not repeated. The code that runs a user command, introduced in 0.4.0, depends on undocumented macOS system functions in ShellTask.swift. This needs a separate assessment before an external release.
+Third-party dependencies and model sources did not change in this local build. The package inventory and notices were checked with audit.py. The full legal audit was not repeated. The code that runs a user command, introduced in 0.4.0, depends on undocumented macOS system functions in ShellTask.swift. Recap uses them so that the command does not inherit its microphone and screen recording access. Such functions are not accepted in the App Store and may stop working in a future macOS. If they are missing, Recap does not run the command, and everything else keeps working.
 
 ## Changes in 0.4.0
 
