@@ -202,6 +202,20 @@ final class Library {
     pending.append(dir)
     runNext()
   }
+  // Off unless explicitly enabled. Read for every worker, so retries use the current choice.
+  private var echoFile: URL { root.child("echo-suppression") }
+  var echoSuppression: Bool { echoFile.value == "1" }
+  func setEchoSuppression(_ on: Bool) throws {
+    try (on ? "1" : "0").write(to: echoFile, atomically: true, encoding: .utf8)
+  }
+  func workerEnvironment(_ dir: URL, speakers: URL?) -> [String: String] {
+    var environment = ProcessInfo.processInfo.environment
+    environment["RECAP_LANGUAGE"] = UI.current.rawValue
+    environment["RECAP_DATE"] = dir.title
+    environment["RECAP_SPEAKERS"] = speakers?.path
+    environment["RECAP_ECHO"] = echoSuppression ? "1" : "0"
+    return environment
+  }
   func runNext() {
     // Pin waiting work as soon as the first verified selection is available,
     // even if another worker has not finished yet.
@@ -237,11 +251,7 @@ final class Library {
     let p = Process()
     p.executableURL = core
     p.arguments = [dir.path, model.path]
-    var environment = ProcessInfo.processInfo.environment
-    environment["RECAP_LANGUAGE"] = UI.current.rawValue
-    environment["RECAP_DATE"] = dir.title
-    environment["RECAP_SPEAKERS"] = speakerModel?.path
-    p.environment = environment
+    p.environment = workerEnvironment(dir, speakers: speakerModel)
     p.qualityOfService = .utility
     let err = Pipe()
     p.standardError = err

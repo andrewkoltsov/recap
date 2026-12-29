@@ -188,6 +188,13 @@ extension Recap {
       option.state = UI.choice == choice ? .on : .off
     }
     menu.row(tr(.language), "globe").submenu = languageMenu
+    let echo = menu.row(tr(.echoToggle)) {
+      do { try self.store.setEchoSuppression(!self.store.echoSuppression) } catch {
+        self.alert(tr(.echoError), error.localizedDescription)
+      }
+    }
+    echo.state = store.echoSuppression ? .on : .off
+    echo.toolTip = tr(.echoHint)
     menu.row(tr(.analysisMenu), "sparkles").submenu = analysisMenu()
     let help = NSMenu()
     help.row(tr(.mic), "mic") { self.settings("Microphone") }

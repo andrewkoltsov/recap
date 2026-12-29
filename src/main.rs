@@ -35,6 +35,9 @@ fn local(en: &'static str, ru: &'static str) -> &'static str {
         en
     }
 }
+fn echo_enabled(value: Option<&str>) -> bool {
+    value == Some("1")
+}
 fn labels() -> [&'static str; 2] {
     [
         local("Me · microphone", "Я · микрофон"),
@@ -289,7 +292,12 @@ fn process(dir: &Path, model: &Path) -> Result<()> {
     }
     let labels = labels();
     let [mic, system] = heard;
-    let (mic, echo) = echo::split(mic, &system);
+    // Off by default. An old echo.md is still removed below, since nothing is filtered.
+    let (mic, echo) = if echo_enabled(env::var("RECAP_ECHO").ok().as_deref()) {
+        echo::split(mic, &system)
+    } else {
+        (mic, vec![])
+    };
     let mut notes = vec![];
     if !echo.is_empty() {
         notes.push(local("The microphone also picked up sound from the Mac. These repeats were removed and saved in echo.md.","Микрофон записал и звук Mac. Эти повторы убраны из текста и сохранены в echo.md."));
@@ -309,7 +317,10 @@ fn process(dir: &Path, model: &Path) -> Result<()> {
             Ok(found) => turns = found,
             Err(e) => {
                 eprintln!("speakers: {e}");
-                notes.push(local("The other voices could not be told apart.","Не удалось разделить голоса собеседников."));
+                notes.push(local(
+                    "The other voices could not be told apart.",
+                    "Не удалось разделить голоса собеседников.",
+                ));
             }
         }
     }
@@ -418,6 +429,13 @@ mod tests {
         assert_eq!(stamp(3669), "01:01:09")
     }
     #[test]
+    fn echo_is_opt_in() {
+        assert!(echo_enabled(Some("1")));
+        for value in [None, Some(""), Some("0"), Some("true")] {
+            assert!(!echo_enabled(value))
+        }
+    }
+    #[test]
     fn split_at_pause() {
         let mut x = vec![0.4; WINDOW];
         x[25 * RATE..26 * RATE].fill(0.);
@@ -447,11 +465,17 @@ mod tests {
         fs::remove_file(p.join("latest.md")).unwrap();
         fs::write(p.join("latest.md"), "keep this ordinary file").unwrap();
         latest(&a).unwrap();
-        assert_eq!(fs::read_to_string(p.join("latest.md")).unwrap(), "keep this ordinary file");
+        assert_eq!(
+            fs::read_to_string(p.join("latest.md")).unwrap(),
+            "keep this ordinary file"
+        );
         fs::remove_file(p.join("latest.md")).unwrap();
         symlink("some-other-missing-file", p.join("latest.md")).unwrap();
         latest(&a).unwrap();
-        assert_eq!(fs::read_link(p.join("latest.md")).unwrap(), Path::new("some-other-missing-file"));
+        assert_eq!(
+            fs::read_link(p.join("latest.md")).unwrap(),
+            Path::new("some-other-missing-file")
+        );
         fs::remove_dir_all(p).unwrap()
     }
 }

@@ -40,9 +40,18 @@ pub fn turns(model: &Path, track: &mut File, len: usize, cache: &Path) -> Result
         .flush()?
         .segments
         .iter()
-        .map(|s| (s.t0_ms.max(0) as usize * scale, s.t1_ms.max(0) as usize * scale, s.speaker_id))
+        .map(|s| {
+            (
+                s.t0_ms.max(0) as usize * scale,
+                s.t1_ms.max(0) as usize * scale,
+                s.speaker_id,
+            )
+        })
         .collect();
-    let text: String = found.iter().map(|t| format!("{} {} {}\n", t.0, t.1, t.2)).collect();
+    let text: String = found
+        .iter()
+        .map(|t| format!("{} {} {}\n", t.0, t.1, t.2))
+        .collect();
     crate::atomic(cache, &text)?;
     Ok(found)
 }
@@ -55,7 +64,10 @@ fn voice(at: usize, end: usize, turns: &[Turn]) -> Option<i32> {
         }
     }
     // Lowest number wins a tie, so that a repeat gives the same text.
-    let best = sum.into_iter().max_by_key(|(id, n)| (*n, -id)).map(|(id, _)| id);
+    let best = sum
+        .into_iter()
+        .max_by_key(|(id, n)| (*n, -id))
+        .map(|(id, _)| id);
     best.or_else(|| {
         turns
             .iter()
@@ -73,7 +85,9 @@ pub fn assign(rows: Vec<Row>, turns: &[Turn]) -> Vec<(Row, Option<usize>)> {
         let mut runs: Vec<(Row, Option<i32>)> = vec![];
         for (i, word) in row.iter().enumerate() {
             let limit = word.0 + RATE * 3 / 5;
-            let end = row.get(i + 1).map_or(limit, |w| w.0.clamp(word.0 + 1, limit));
+            let end = row
+                .get(i + 1)
+                .map_or(limit, |w| w.0.clamp(word.0 + 1, limit));
             let id = voice(word.0, end, turns);
             match runs.last_mut() {
                 Some(r) if r.1 == id => r.0.push(word.clone()),
@@ -82,7 +96,9 @@ pub fn assign(rows: Vec<Row>, turns: &[Turn]) -> Vec<(Row, Option<usize>)> {
         }
         // One or two words between turns are usually an inexact border.
         while runs.len() > 1 {
-            let Some(i) = runs.iter().position(|r| r.0.len() < 3) else { break };
+            let Some(i) = runs.iter().position(|r| r.0.len() < 3) else {
+                break;
+            };
             let into = if i == 0 { 1 } else { i - 1 };
             let id = runs[into].1;
             let (a, b) = (i.min(into), i.max(into));
@@ -118,10 +134,15 @@ pub fn assign(rows: Vec<Row>, turns: &[Turn]) -> Vec<(Row, Option<usize>)> {
 mod tests {
     use super::*;
     fn row(at: usize, n: usize) -> Row {
-        (0..n).map(|i| ((at * 2 + i) * RATE / 2, format!("w{i}"))).collect()
+        (0..n)
+            .map(|i| ((at * 2 + i) * RATE / 2, format!("w{i}")))
+            .collect()
     }
     fn shape(rows: Vec<Row>, turns: &[Turn]) -> Vec<(usize, Option<usize>)> {
-        assign(rows, turns).into_iter().map(|(r, n)| (r.len(), n)).collect()
+        assign(rows, turns)
+            .into_iter()
+            .map(|(r, n)| (r.len(), n))
+            .collect()
     }
     #[test]
     fn voices() {
@@ -130,10 +151,19 @@ mod tests {
         // Numbers follow the order of speaking. A phrase is split at the change.
         assert_eq!(
             shape(vec![row(0, 6), row(3, 10), row(20, 2), row(40, 2)], &turns),
-            [(6, Some(1)), (4, Some(1)), (6, Some(2)), (2, None), (2, None)]
+            [
+                (6, Some(1)),
+                (4, Some(1)),
+                (6, Some(2)),
+                (2, None),
+                (2, None)
+            ]
         );
         // A border inside a phrase that is off by one word does not split it.
-        assert_eq!(shape(vec![row(0, 11), row(6, 6)], &turns), [(11, Some(1)), (6, Some(2))]);
+        assert_eq!(
+            shape(vec![row(0, 11), row(6, 6)], &turns),
+            [(11, Some(1)), (6, Some(2))]
+        );
         assert_eq!(shape(vec![row(0, 6)], &turns), [(6, None)]);
         assert_eq!(shape(vec![row(0, 6)], &[]), [(6, None)]);
     }

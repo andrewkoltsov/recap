@@ -3,6 +3,23 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export MACOSX_DEPLOYMENT_TARGET=15.0
 test "$(uname -m)" = arm64
+fail() { echo "Not built: $*" >&2; exit 1; }
+[[ $# -eq 0 ]] || fail "build.sh takes no arguments."
+out=build
+# The build replaces these files. Never write through a link or delete someone else's app.
+check_output() {
+  local path name id
+  for path in "$out" "$out/Recap-app.zip"; do
+    [[ ! -L "$path" ]] || fail "$path is a symbolic link."
+  done
+  for name in Recap:local.recap.macos Recap-smoke:local.recap.smoke; do
+    path="$out/${name%%:*}.app"
+    [[ -e "$path" || -L "$path" ]] || continue
+    id=$(plutil -extract CFBundleIdentifier raw "$path/Contents/Info.plist" 2>/dev/null) || id=
+    [[ ! -L "$path" && "$id" == "${name#*:}" ]] || fail "$path is not a Recap build. Move it away."
+  done
+}
+check_output
 # A stable identity keeps macOS permissions across builds. RECAP_ADHOC=1 is for
 # throwaway builds only: macOS treats each of those as a new app.
 if [[ "${RECAP_ADHOC:-}" = 1 ]]; then identity=-; else identity=$(./signing.sh id); fi
@@ -15,8 +32,6 @@ mkdir -p "$targetDir"
 targetDir=$(cd "$targetDir" && pwd)
 cargo rustc --release --locked -- -C "link-arg=-Wl,-map,$targetDir/recap-worker.map"
 cargo test --release --locked
-out=build
-if [[ $# -gt 0 ]]; then out=$1; fi
 mkdir -p "$out"
 stage=$(mktemp -d "${TMPDIR:-/tmp}/recap-build.XXXXXXXX")
 app="$stage/Recap.app"
@@ -31,7 +46,7 @@ swiftc "${flags[@]}" "${sources[@]}" -o "$bin/Recap"
 wait $smokeBuild
 cp "${CARGO_TARGET_DIR:-target}/release/recap-core" "$bin/recap-core"
 cp Info.plist "$app/Contents/"
-# Cargo.toml is the only place with the version. 0.5.0 becomes build 500.
+# Cargo.toml is the only place with the version. 1.2.3 becomes build 10203.
 version=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1)
 IFS=. read -r major minor patch <<<"$version"
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
@@ -58,7 +73,9 @@ if [[ $identity != - ]]; then
 fi
 codesign --verify --deep --strict --verbose=2 "$app"
 otool -L "$bin/Recap" "$bin/recap-core"
-# Start clean: ditto would keep files that are no longer part of the app.
+# Start clean: ditto would keep files that are no longer part of the app. Check again,
+# the build took a while.
+check_output
 rm -rf "$out/Recap.app" "$out/Recap-smoke.app"
 ditto --noextattr --norsrc "$app" "$out/Recap.app"
 codesign --verify --deep --verbose=2 "$out/Recap.app"

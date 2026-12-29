@@ -55,7 +55,16 @@ cmp "$t/latest.md" "$mix/transcript.md"
 grep -iq 'pull request' "$mix/transcript.md"
 grep -iq 'integration tests' "$mix/transcript.md"
 grep -q 'перед релизом' "$mix/transcript.md"
-echo "OK · RU + EN"
+# Echo suppression is off unless asked for. Reruns reuse the cached words, and a stale
+# echo.md goes away while the audio stays untouched.
+cp "$mix/mic.wav" "$t/mic.copy"
+echo stale > "$mix/echo.md"
+RECAP_LANGUAGE=ru RECAP_DATE="Тест" "$core" "$mix" "$model"
+test ! -e "$mix/echo.md"
+RECAP_ECHO=1 RECAP_LANGUAGE=ru RECAP_DATE="Тест" "$core" "$mix" "$model"
+grep -q 'перед релизом' "$mix/transcript.md"
+cmp "$mix/mic.wav" "$t/mic.copy"
+echo "OK · RU + EN · echo setting"
 # A second session, distinct from the first and without any cached transcript.
 eng="$t/Calls/20261229-mixed"
 mkdir -p "$eng"

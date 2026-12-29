@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1
+
+- Echo suppression is now a checkbox in the menu and is off by default. The choice is saved and applies to every new transcription, retries and Transcribe Again included. Cached words are reused, and an old echo.md is removed when the setting is off. The audio is never changed.
+- When the checkbox is on, the echo filter uses fuzzy matching and can remove a similar phrase with a different meaning. Removed phrases are saved in echo.md. The checkbox tooltip says so in both languages.
+- `build.sh` takes no arguments and always writes to `build/`. It rejects symbolic links there and never deletes an app that is not a Recap build.
+- `install.sh` accepts only builds signed by your local Recap certificate and replaces only an app with the same signer. It unpacks the archive separately from the backup, refuses when it cannot tell whether Recap is running, and puts the previous app back, or keeps it, if it is interrupted.
+- Fixed the `install.sh` error shown when Recap is running: the exit code 3 is no longer printed at the end of the message. The script still exits with code 3.
+- New `dev.sh` builds and installs. If Recap is running, it waits until Recap and its worker have ended, and Ctrl+C cancels the wait. It never quits Recap, and installs nothing if another build has replaced its own.
+- The quit test waits until the command really ignores SIGTERM and checks that it has ended.
+
 ## 0.5.0
 
 - `install.sh` puts a build into Applications. It refuses throwaway builds and never replaces a running Recap.

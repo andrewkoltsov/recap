@@ -233,6 +233,9 @@ enum Phrase: CaseIterable {
   case speakersGet
   case speakersHint
   case speakersCredit
+  case echoToggle
+  case echoHint
+  case echoError
   var values: (en: String, ru: String) {
     switch self {
     case .downloadTitle: return ("Download and select ", "Скачать и выбрать ")
@@ -621,6 +624,17 @@ enum Phrase: CaseIterable {
       return (
         "Numbers up to four voices in the sound of your Mac. Similar voices may be mixed up. Applies to new transcripts",
         "Нумерует до четырёх голосов в звуке Mac. Похожие голоса может перепутать. Действует для новых расшифровок"
+      )
+    case .echoToggle: return ("Echo suppression", "Подавление эха")
+    case .echoHint:
+      return (
+        "The filter may remove a similar phrase with a different meaning. Removed phrases are saved in echo.md.",
+        "Фильтр может убрать похожую фразу с другим смыслом. Удалённые фразы сохранены в echo.md."
+      )
+    case .echoError:
+      return (
+        "Couldn’t save the echo suppression setting.",
+        "Не удалось сохранить настройку подавления эха."
       )
     case .speakersCredit:
       return (

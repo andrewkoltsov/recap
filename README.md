@@ -9,7 +9,8 @@ Recap is a macOS menu bar app that records a call and transcribes it on your Mac
 ## Features
 
 - **Local transcription.** Parakeet models run on the Mac. The network is used only to download a model, after you confirm.
-- **Two tracks.** The transcript separates you from everyone else, with timestamps. If the microphone picks up your speakers, the repeats move to a separate file. A phrase stays if it differs in a negation, number, date or name (Russian and English).
+- **Two tracks.** The transcript separates you from everyone else, with timestamps.
+- **Echo suppression (optional, off by default).** Without headphones the microphone picks up your speakers. Tick **Echo suppression** in the menu, and repeats move to `echo.md`. Matching is fuzzy, because the two tracks are recognized separately. The filter can therefore remove a similar phrase with a different meaning, so check `echo.md` when the wording matters. The audio is never changed. The setting applies to new transcriptions and retries.
 - **Speaker numbers (experimental).** An optional model tells up to four other voices apart. It can merge similar voices.
 - **Recovery.** Audio goes straight to disk. After a crash, Recap transcribes what was saved.
 - **Analysis where you want it.** Codex, Claude Code, ChatGPT or your own command, such as a local model.
@@ -32,7 +33,11 @@ There is no notarized download yet, so build the app yourself:
 
 `signing.sh setup` runs once per Mac. It creates a local certificate in your login keychain, so macOS keeps the app's permissions between builds. To skip it for a one-off build, run `RECAP_ADHOC=1 ./build.sh`.
 
-To put the build into Applications, quit Recap and run `./install.sh`. Building alone never changes the installed app.
+To put the build into Applications, quit Recap and run `./install.sh`. Building alone never changes the installed app. `install.sh` accepts only builds signed by your local certificate, and replaces only an installed Recap signed by the same one. If it is interrupted, the previous app is put back, or kept in a folder whose path is printed.
+
+`./dev.sh` builds and installs in one step. If Recap is running, it waits until you quit Recap and its worker has ended, then installs. It never quits Recap for you. Press Ctrl+C to stop waiting: the build stays in `build/`. If another build replaces the file during the wait, nothing is installed.
+
+`build.sh` and `dev.sh` take no arguments. The output is always `build/`, which must not be a symbolic link. Apps there that are not Recap builds are never deleted.
 
 ## Use
 

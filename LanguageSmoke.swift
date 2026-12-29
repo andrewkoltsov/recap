@@ -106,8 +106,8 @@ extension Recap {
         }
         print("OK · recovery · Swift → Rust → latest.md")
         print(text)
+        self.store.changed = nil
         if CommandLine.arguments.count == 4 {
-          self.store.changed = nil
           self.models.choose(.v3)
           precondition(self.store.model?.lastPathComponent == SpeechModel.v3.filename)
           self.models.choose(.ultra)
@@ -303,6 +303,7 @@ extension Recap {
   func languageSmoke(_ dir: URL) {
     precondition(smoke && UI.choice == .system)
     let root = store.calls.deletingLastPathComponent()
+    precondition(!store.echoSuppression && !root.child("echo-suppression").exists)
     let system = LanguageChoice.system
     precondition(system.resolve(["ru-RU"]) == .ru)
     precondition(system.resolve(["RU_UA"]) == .ru)
@@ -413,6 +414,24 @@ extension Recap {
         : ["Language", "History", "Start Recording", "Analyze in Codex", "Permissions & Help"]
       {
         precondition(menu.item(withTitle: name)?.isEnabled == true, name)
+      }
+      let echoTitle = ru ? "Подавление эха" : "Echo suppression"
+      precondition(menu.item(withTitle: echoTitle)?.state == .off)
+      let echoHint =
+        ru
+        ? "Фильтр может убрать похожую фразу с другим смыслом. Удалённые фразы сохранены в echo.md."
+        : "The filter may remove a similar phrase with a different meaning. Removed phrases are saved in echo.md."
+      precondition(menu.item(withTitle: echoTitle)?.toolTip == echoHint)
+      for on in [true, false] {
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: echoTitle))
+        menuNeedsUpdate(menu)
+        menu.update()
+        precondition(menu.item(withTitle: echoTitle)?.state == (on ? .on : .off))
+        // A new instance reads the choice from disk, as after a restart.
+        let reopened = Library(root: root)
+        precondition(reopened.echoSuppression == on)
+        precondition(
+          reopened.workerEnvironment(dir, speakers: nil)["RECAP_ECHO"] == (on ? "1" : "0"))
       }
       let modelsMenu = menu.items.first { $0.title.hasPrefix(ru ? "Модели" : "Models") }!.submenu!
       precondition(
