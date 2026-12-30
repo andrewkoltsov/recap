@@ -152,9 +152,11 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     if shuttingDown { return .terminateLater }
     if confirming { return .terminateCancel }
-    if !transitioning && recorder == nil && store.task == nil && store.current == nil
-      && analysisTask == nil { return .terminateNow }
-    if recorder != nil || transitioning {
+    // While a start is still waiting for permissions there is no recorder and nothing to lose.
+    if recorder == nil && store.task == nil && store.current == nil && analysisTask == nil {
+      return .terminateNow
+    }
+    if recorder != nil {
       confirming = true
       let confirmed = alert(tr(.quitTitle), tr(.resume), [tr(.stopQuit), tr(.cancel)])
       confirming = false
@@ -178,7 +180,9 @@ final class Recap: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func checkShutdown() {
-    guard shuttingDown, !transitioning, recorder == nil, store.task == nil,
+    // A start without a recorder cannot create one any more: toggle checks shuttingDown first.
+    // So an unanswered permission request does not hold up the quit.
+    guard shuttingDown, recorder == nil, store.task == nil,
       store.current == nil, analysisTask == nil, let reply = shutdownReply
     else { return }
     shutdownReply = nil

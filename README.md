@@ -43,11 +43,21 @@ cd recap
 
 The first build downloads Rust packages. `signing.sh setup` creates a local certificate in your login keychain, so macOS keeps the app's permissions between builds.
 
+If your account cannot write to `/Applications`, install into your own Applications folder instead. Do not use `sudo`:
+
+```bash
+mkdir -p ~/Applications
+RECAP_APPS=~/Applications ./install.sh
+```
+
+Then open Recap from the Applications folder in your home folder.
+
 ## Good to know
 
 ![Recap icon in the menu bar: idle, busy, ready, error and recording states](docs/indicator.png)
 
 - Muting yourself in Zoom does not mute Recap. It records sound from all apps, including notifications.
+- Sleep ends a recording. Recap keeps an idle Mac awake while it records, but closing the lid or choosing Sleep stops the recording. What was recorded is saved and transcribed. Recording does not resume after waking, so start it again.
 - Headphones give the best result. When you talk over someone on speakers, some of your words can be lost.
 - **Echo suppression** is off by default. Matching is fuzzy, so it can remove a similar phrase with a different meaning. Removed phrases are saved in `echo.md`: check it when the wording matters. The audio is never changed. The setting applies to new transcriptions and retries.
 
@@ -77,6 +87,7 @@ git pull --ff-only
 
 Then quit Recap and run `./build.sh` and `./install.sh` again. Or run `./dev.sh`, which builds, waits until you quit Recap and its worker has ended, and installs. It never quits Recap for you. Press Ctrl+C to stop waiting: the build stays in `build/`. If another build replaces the file during the wait, nothing is installed.
 
+- If you installed into `~/Applications`, set the folder at every update: `RECAP_APPS=~/Applications ./install.sh` or `RECAP_APPS=~/Applications ./dev.sh`.
 - Building alone never changes the installed app.
 - `install.sh` accepts only builds signed by your local certificate, and replaces only a Recap signed by the same one. If it is interrupted, the previous app is put back, or kept in a folder whose path is printed.
 - `build.sh` and `dev.sh` take no arguments. The output is always `build/`, which must not be a symbolic link. Apps there that are not Recap builds are never deleted.

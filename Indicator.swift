@@ -64,21 +64,42 @@ struct RecordingFace: Equatable {
   static func amber(_ dark: Bool) -> NSColor {
     dark ? .systemYellow : NSColor(srgbRed: 1, green: 0.69, blue: 0.06, alpha: 1)
   }
+  // The Recap mark: a bracket that opens onto the wave. Outlines to fill, centred on
+  // y = 0. Icon.swift draws the app icon from the same shapes.
+  static let mark: [CGPath] = {
+    let bracket = CGMutablePath()
+    bracket.addLines(between: [
+      CGPoint(x: 6, y: 7), CGPoint(x: 3, y: 7), CGPoint(x: 2, y: 6),
+      CGPoint(x: 2, y: -6), CGPoint(x: 3, y: -7), CGPoint(x: 6, y: -7),
+    ])
+    let bars: [(x: CGFloat, height: CGFloat, dy: CGFloat)] = [
+      (6, 7, 0), (9, 12, 0), (13, 11, -1.5), (16.5, 8, -1), (20, 5, -0.5),
+    ]
+    let outline = bracket.copy(
+      strokingWithWidth: 2, lineCap: .round, lineJoin: .round, miterLimit: 10)
+    return [outline]
+      + bars.map { bar in
+        CGPath(
+          roundedRect: CGRect(
+            x: bar.x - 1, y: bar.dy - bar.height / 2, width: 2, height: bar.height),
+          cornerWidth: 1, cornerHeight: 1, transform: nil)
+      }
+  }()
   static func drawWave(y: CGFloat, ink: NSColor, badge color: NSColor?) {
     let dot = halo(y).insetBy(dx: 1.5, dy: 1.5)
     NSGraphicsContext.saveGraphicsState()
     if color != nil {
-      // A gap around the badge keeps it apart from the bars.
+      // A gap around the badge keeps it apart from the mark.
       let clip = NSBezierPath(rect: NSRect(x: 0, y: y - 11, width: glyph, height: 22))
       clip.appendOval(in: dot.insetBy(dx: -1.5, dy: -1.5))
       clip.windingRule = .evenOdd
       clip.addClip()
     }
     ink.setFill()
-    let bars: [CGFloat] = [5, 10, 16, 8, 13, 9, 4]
-    for (i, h) in bars.enumerated() {
-      let bar = NSRect(x: 1 + 3 * CGFloat(i), y: y - h / 2, width: 2, height: h)
-      NSBezierPath(roundedRect: bar, xRadius: 1, yRadius: 1).fill()
+    if let context = NSGraphicsContext.current?.cgContext {
+      context.translateBy(x: 0, y: y)
+      for shape in mark { context.addPath(shape) }
+      context.fillPath()
     }
     NSGraphicsContext.restoreGraphicsState()
     if let color {

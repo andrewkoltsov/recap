@@ -47,11 +47,30 @@ extension Recap {
     precondition(!abandoned.exists && unrelated.exists)
     try! fm.removeItem(at: unrelated)
 
+    // A start that waits for permissions has no recorder: quit without a question or a wait.
+    // In smoke runs every question is answered with Cancel.
+    transitioning = true
+    precondition(applicationShouldTerminate(NSApp) == .terminateNow)
+    var left = false
+    beginShutdown { left = true }
+    let leaveLimit = Date() + 10
+    while !left && Date() < leaveLimit { try! await Task.sleep(nanoseconds: 20_000_000) }
+    precondition(left, "a pending permission request held up the quit")
+    transitioning = false
+    store.shuttingDown = false
+    store.onShutdownReady = nil
+
     let dir = try! store.newCall()
     defer { try! fm.removeItem(at: dir) }
     try! Data("synthetic".utf8).write(to: dir.transcript)
     var backendStops = 0
     observe(try! Recorder(folder: dir, stopBackend: { backendStops += 1 }))
+    // An existing recording still needs a confirmation, also while it starts or stops.
+    for busy in [true, false] {
+      transitioning = busy
+      precondition(applicationShouldTerminate(NSApp) == .terminateCancel)
+      precondition(!shuttingDown && recorder != nil)
+    }
     var completed = false
     var replied = false
     analysisTask = try! Analysis.run(

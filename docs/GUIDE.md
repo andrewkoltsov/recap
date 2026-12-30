@@ -32,6 +32,17 @@ Then build and install the app:
 
 Open Recap from Applications and continue with [First launch](#first-launch).
 
+### Without write access to /Applications
+
+If your account cannot write to `/Applications`, `install.sh` says so and changes nothing. Do not use `sudo`. Install into the Applications folder in your home folder instead:
+
+```bash
+mkdir -p ~/Applications
+RECAP_APPS=~/Applications ./install.sh
+```
+
+Then open Recap from that folder. Use the same `RECAP_APPS` value for every update, and keep only one installed copy of Recap.
+
 ## Interface language
 
 The **Language** menu offers System, English and Русский. By default, Recap follows the first preferred language in macOS: Russian gets the Russian interface, any other language gets English. The choice is saved in `~/Library/Application Support/Recap/ui-language`. The menu changes without a restart, and a recording in progress continues.
@@ -53,6 +64,8 @@ git pull --ff-only
 Then build the app with `./build.sh`, stop any recording, quit Recap from its menu and run `./install.sh`. You do not need to delete the data folder. The script checks that the build is signed by your local certificate, and replaces `/Applications/Recap.app` if the installed version has the same signer. If installation is interrupted, the previous version is put back or kept in a folder whose path is printed. Building alone does not change the installed app.
 
 Or, after `git pull --ff-only`, run `./dev.sh`, which builds and installs in one step. If Recap is running, the script waits until you quit it and the transcription process has ended, then installs the build. It never quits Recap for you. Press Ctrl+C to stop waiting: the build stays in `build/`. If another build replaces the file during the wait, nothing is installed.
+
+If Recap is installed in `~/Applications`, set the folder in either method: `RECAP_APPS=~/Applications ./install.sh` or `RECAP_APPS=~/Applications ./dev.sh`. The same checks then apply to `~/Applications/Recap.app`.
 
 `build.sh` and `dev.sh` take no arguments. The output always goes to `build/`, which must not be a symbolic link. Apps there that are not Recap builds are not deleted.
 
@@ -78,6 +91,7 @@ Models are stored in `~/Library/Application Support/Recap/Models/`. Recap suppor
 - **Start.** Tell the participants and get their consent. Choose **Start Recording** or press ⇧⌥⌘R (Shift + Option + Command + R). The first time, allow Recap to use the microphone and Screen & System Audio Recording. Video is not saved. If macOS offers to restart the app, do so and start the recording again. You can check access under **Permissions & Help**.
 - **Recording state.** A waveform with a red dot means that Recap is recording. The timer appears beside it if there is room. Otherwise, the icon stays as wide as the normal waveform. The recording time is always in the menu. Only the halo pulses, and the dot is still when Reduce Motion is on. The purple macOS indicator is separate.
 - **Stop.** Click the waveform with the red dot and choose the first item, **Stop Recording**, or press ⇧⌥⌘R again. If another app uses the shortcut, use the menu. If you have already stopped the capture through macOS, Recap closes both tracks and queues them. Do not press the shortcut as well: after a stop, it starts a new recording.
+- **Sleep.** While recording, Recap keeps an idle Mac from going to sleep. Closing the lid or choosing Sleep still ends the recording. Recap saves what was recorded, queues it for transcription and shows a “Recording Interrupted” message. Recording does not resume after waking, so start a new one.
 - **Missing audio.** A yellow sign beside the timer, or a yellow waveform without a timer, means that one track has received no data for more than six seconds. The recording continues. Check both tracks in the menu. The system sometimes sends no data during silence. Try Recap before an important call.
 - **What is recorded.** Muting yourself in Zoom does not mute Recap. It records sound from all apps, including notifications. Protected audio may be unavailable. Headphones help reduce echo.
 - **After a stop.** The red dot disappears. A percentage appears beside the waveform during transcription, and a green dot when it is finished. The green dot disappears after you open the menu. An orange dot means an error, and a gray dot means that a recording is starting or stopping. You can start the next call right away.

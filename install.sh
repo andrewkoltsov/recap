@@ -1,5 +1,6 @@
 #!/bin/bash
 # Puts the last build into Applications. Run it after build.sh, with Recap closed.
+# RECAP_APPS sets another existing folder, such as ~/Applications. Never needs sudo.
 # Exit code 3 means Recap is running and nothing was changed.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,11 +21,17 @@ running() {
 busy() { running Recap || running recap-core; }
 
 [[ -f "$zip" ]] || fail "run ./build.sh first."
+[[ -d "$apps" ]] || fail "the folder $apps does not exist. Create it first: mkdir -p \"$apps\""
+if [[ ! -w "$apps" || ! -x "$apps" ]]; then
+  fail "you have no permission to write to $apps. Do not use sudo. Install for your user only:
+  mkdir -p ~/Applications
+  RECAP_APPS=~/Applications ./install.sh"
+fi
 # Only builds signed by this Mac's own Recap certificate.
 signer=$(./signing.sh id) || fail "no local signing identity. Run ./signing.sh setup."
 [[ "$signer" =~ ^[0-9A-F]{40}$ ]] || fail "unexpected signing identity."
 # Same volume as the target, so that the final step is a rename.
-stage=$(mktemp -d "$apps/.recap-install.XXXXXXXX")
+stage=$(mktemp -d "$apps/.recap-install.XXXXXXXX") || fail "could not write to $apps."
 installed=0
 moved=0 # 1 once this script starts moving the installed app to $previous
 previous=

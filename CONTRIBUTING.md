@@ -18,14 +18,23 @@ If you change transcription, also run `./test.sh` with an installed model. See [
 
 ## Update the pictures
 
-If you change the menu or the icon, redraw the pictures in `docs/`:
+The menu bar icon and the app icon share one mark, `RecordingFace.mark` in `Indicator.swift`. If you change the mark or `Icon.swift`, redraw the app icon first, because the pictures in `docs/` include it:
+
+```bash
+mkdir -p build/Recap.iconset
+swiftc Indicator.swift Icon.swift -o build/icon && build/icon build/Recap.iconset
+iconutil -c icns build/Recap.iconset -o Recap.icns
+```
+
+If you change the menu or either icon, redraw the pictures in `docs/`:
 
 ```bash
 mkdir -p build
+swiftc Indicator.swift Preview.swift -o build/indicator-preview && build/indicator-preview docs/indicator.png
 swiftc Indicator.swift Language.swift DocsPreview.swift -o build/docs-preview && build/docs-preview docs
 ```
 
-This writes `recap.png`, `recap-ru.png` and `social.png`. They are synthetic previews with made-up content. Do not replace them with screenshots of real conversations.
+This writes `indicator.png`, `recap.png`, `recap-ru.png` and `social.png`. They are synthetic previews with made-up content. Do not replace them with screenshots of real conversations.
 
 ## Keep in mind
 
