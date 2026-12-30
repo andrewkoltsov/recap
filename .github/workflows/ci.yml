@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    # Branches only. Release tags point at commits already checked on main.
+    branches: ['**']
   pull_request:
 
 permissions:
