@@ -33,6 +33,18 @@ targetDir=$(cd "$targetDir" && pwd)
 cargo rustc --release --locked -- -C "link-arg=-Wl,-map,$targetDir/recap-worker.map"
 cargo test --release --locked
 mkdir -p "$out"
+# Remove only this run's stage, also after a failure or Ctrl+C. The background compiler
+# writes there, so let it end first.
+stage=
+cleanup() {
+  trap '' HUP INT TERM
+  wait || true
+  [[ -z "$stage" ]] || rm -rf -- "$stage" || echo "Could not remove $stage" >&2
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 stage=$(mktemp -d "${TMPDIR:-/tmp}/recap-build.XXXXXXXX")
 app="$stage/Recap.app"
 bin="$app/Contents/MacOS"

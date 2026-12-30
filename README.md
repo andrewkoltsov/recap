@@ -69,7 +69,13 @@ Your command runs as your user and can read files or use the network, so only us
 
 ## Update and build
 
-To update, quit Recap, then run `./build.sh` and `./install.sh` again. Or run `./dev.sh`, which builds, waits until you quit Recap and its worker has ended, and installs. It never quits Recap for you. Press Ctrl+C to stop waiting: the build stays in `build/`. If another build replaces the file during the wait, nothing is installed.
+To update, get the latest source first. In your existing clone, on the `main` branch, run:
+
+```bash
+git pull --ff-only
+```
+
+Then quit Recap and run `./build.sh` and `./install.sh` again. Or run `./dev.sh`, which builds, waits until you quit Recap and its worker has ended, and installs. It never quits Recap for you. Press Ctrl+C to stop waiting: the build stays in `build/`. If another build replaces the file during the wait, nothing is installed.
 
 - Building alone never changes the installed app.
 - `install.sh` accepts only builds signed by your local certificate, and replaces only a Recap signed by the same one. If it is interrupted, the previous app is put back, or kept in a folder whose path is printed.

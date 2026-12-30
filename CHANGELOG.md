@@ -3,7 +3,8 @@
 ## 0.5.2
 
 - The version and build number are shown under **Permissions & Help** and in **How Recap Works**, in English and Russian.
-- New `ci.sh` runs the formatting, lint, build, test and license inventory checks that need no model. It has passed locally. A GitHub Actions workflow is set up to use the same script but has not been verified on GitHub.
+- New `ci.sh` runs the formatting, lint, build, test and license inventory checks that need no model. It has passed locally and on GitHub Actions.
+- `build.sh` cleans up its temporary directory on exit. The update instructions now include `git pull --ff-only`.
 - Added a privacy description, security reporting instructions, a contributing guide, and issue and pull request templates. The README and the Russian guide are revised.
 - Added an English guide. The license audit and the older changelog entries are now in English.
 - `.gitignore` also covers recordings, transcripts, models and signing keys.

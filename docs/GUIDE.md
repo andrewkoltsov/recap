@@ -44,9 +44,15 @@ Open **Permissions & Help**. The version and build number are shown there and in
 
 ## Updating from source
 
-Build the app with `./build.sh`, stop any recording, quit Recap from its menu and run `./install.sh`. You do not need to delete the data folder. The script checks that the build is signed by your local certificate, and replaces `/Applications/Recap.app` if the installed version has the same signer. If installation is interrupted, the previous version is put back or kept in a folder whose path is printed. Building alone does not change the installed app.
+Get the latest source first, whichever method you use below. In your existing clone, on the `main` branch, run:
 
-`./dev.sh` builds and installs in one step. If Recap is running, the script waits until you quit it and the transcription process has ended, then installs the build. It never quits Recap for you. Press Ctrl+C to stop waiting: the build stays in `build/`. If another build replaces the file during the wait, nothing is installed.
+```bash
+git pull --ff-only
+```
+
+Then build the app with `./build.sh`, stop any recording, quit Recap from its menu and run `./install.sh`. You do not need to delete the data folder. The script checks that the build is signed by your local certificate, and replaces `/Applications/Recap.app` if the installed version has the same signer. If installation is interrupted, the previous version is put back or kept in a folder whose path is printed. Building alone does not change the installed app.
+
+Or, after `git pull --ff-only`, run `./dev.sh`, which builds and installs in one step. If Recap is running, the script waits until you quit it and the transcription process has ended, then installs the build. It never quits Recap for you. Press Ctrl+C to stop waiting: the build stays in `build/`. If another build replaces the file during the wait, nothing is installed.
 
 `build.sh` and `dev.sh` take no arguments. The output always goes to `build/`, which must not be a symbolic link. Apps there that are not Recap builds are not deleted.
 
