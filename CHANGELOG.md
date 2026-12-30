@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.3
+
+- The app and menu bar now share a bracket and waveform icon. The illustrated guides show the new design.
+- Quitting while Recap waits for permission no longer asks you to stop a recording that has not started. Active recordings still require confirmation.
+- The installer explains how to install in `~/Applications` without administrator access.
+- Both guides explain how to update a per-user installation and what happens when the Mac goes to sleep.
+
 ## 0.5.2
 
 - The version and build number are shown under **Permissions & Help** and in **How Recap Works**, in English and Russian.

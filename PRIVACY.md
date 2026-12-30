@@ -1,6 +1,6 @@
 # Privacy
 
-This describes what Recap 0.5.2 does, based on its source code. Recap has no account, analytics, telemetry or update check. Recording and transcription happen on your Mac. A conversation leaves Recap only through an action you choose, described under [Analysis](#analysis).
+This describes what Recap 0.5.3 does, based on its source code. Recap has no account, analytics, telemetry or update check. Recording and transcription happen on your Mac. A conversation leaves Recap only through an action you choose, described under [Analysis](#analysis).
 
 ## What is recorded
 

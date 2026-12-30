@@ -51,7 +51,7 @@ Headings and track labels in a new transcript use the interface language at the 
 
 ## Version and build
 
-Open **Permissions & Help**. The version and build number are shown there and in **How Recap Works**, Recap's About window. This guide describes version 0.5.2, build 502. The build number is derived from the version, so rebuilding the same version does not change it.
+Open **Permissions & Help**. The version and build number are shown there and in **How Recap Works**, Recap's About window. This guide describes version 0.5.3, build 503. The build number is derived from the version, so rebuilding the same version does not change it.
 
 ## Updating from source
 

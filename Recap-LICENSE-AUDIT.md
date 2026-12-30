@@ -1,8 +1,12 @@
-# Recap 0.5.2 • third-party license audit
+# Recap 0.5.3 • third-party license audit
 
-29 December 2026 · macOS arm64 · build 502 · Rust 1.86.0
+30 December 2026 · macOS arm64 · build 503 · Rust 1.86.0
 
 **Conclusion.** For the configuration examined, no requirement was found to release all of Recap's own code under the license of a dependency. The app and the source archive include license texts and attribution. Model weights are distributed separately by their publishers. Since 0.4.0, Recap's own code has been under the MIT License, see [LICENSE](LICENSE). This is a technical review of a specific version, not a legal guarantee.
+
+## Changes in 0.5.3
+
+The menu bar and app icons now share a mark drawn with AppKit and Core Graphics. No third-party artwork was added. Dependencies, model sources and license terms are unchanged from 0.5.2. The earlier manual review was not repeated.
 
 ## Changes in 0.5.2
 
